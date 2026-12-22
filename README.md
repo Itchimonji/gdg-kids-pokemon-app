@@ -83,7 +83,7 @@ curl http://127.0.0.1:8080/api/health
 - **Probe:** `GET /api/health` (also supports `HEAD`) returns `{ ok, geminiConfigured, authMode, model }`.
 - **Logging & traces:** Single-line structured JSON (`severity`, `message`, `timestamp`, metadata) when `NODE_ENV=production` or `LOG_FORMAT=json`, correlating `X-Cloud-Trace-Context` into `logging.googleapis.com/trace`.
 - **Security headers:** Sets `Permissions-Policy: camera=(self), microphone=(self), geolocation=()`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and a strict self-only CSP (`default-src 'self'`).
-- **Request limits & slim runtime:** Caps `POST /api/identify-pokemon` JSON payloads at `2 MB` (`MAX_IMAGE_BODY_BYTES`). Only `@google/genai` ships in runtime `node_modules` (`react`/`react-dom` are bundled devDependencies).
+- **Request limits & slim runtime:** Caps `POST /api/identify-pokemon` JSON payloads at `2 MB` (`MAX_IMAGE_BODY_BYTES`). Only `@google/genai` ships in runtime `node_modules` (`react`/`react-dom` are bundled devDependencies). `Dockerfile` runs pure-JS build stages on `--platform=$BUILDPLATFORM` for fast multi-arch builds and strips unused `npm`, `corepack`, and `yarn` from the runtime image to eliminate base-image package-manager CVEs.
 
 ### HTTP Endpoints
 
@@ -119,24 +119,25 @@ Browsers make zero third-party requests (fonts are bundled via `@fontsource/*`, 
 #### Pull and Run the Pre-Built Container
 
 ```bash
-# Pull the latest multi-arch image (linux/amd64 for Cloud Run, linux/arm64 for Apple Silicon)
-docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
+# Pull the pinned v1.0.0 multi-arch release (linux/amd64 for Cloud Run, linux/arm64 for Apple Silicon)
+docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:1.0.0
 
 # Run locally with a Gemini API key
 docker run --rm -p 8080:8080 \
   -e GEMINI_API_KEY="$GEMINI_API_KEY" \
-  ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
+  ghcr.io/itchimonji/gdg-kids-pokemon-app:1.0.0
 
-# Or pull an immutable commit tag (recommended for Cloud Run deployment repos)
+# Or pull the rolling latest tag or an immutable commit tag
+docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
 docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 ```
 
-> Note: Public `docker pull` works without authentication once the GHCR package visibility is set to **Public** under **Packages → `gdg-kids-pokemon-app` → Package settings**.
+> Note: The GHCR package is **Public** (no authentication required for `docker pull`). Release notes are available on the [v1.0.0 GitHub Release](https://github.com/Itchimonji/gdg-kids-pokemon-app/releases/tag/v1.0.0).
 
 - **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (markdown-only pushes are ignored via `paths-ignore: ['**/*.md']`; PRs run tests, build, and Trivy scan without pushing).
 - **Tags:** `latest` (default branch), `main`, `sha-<commit>`, plus semver tags (`<major>.<minor>.<patch>` and `<major>.<minor>`) on `v*.*.*` releases.
-- **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens weekly PRs for `npm`, `docker` (keeping the pinned `node:26-alpine` digest fresh), and `github-actions`.
-- **Deployment repos:** Pull by immutable `sha-` tag or digest (or mirror to GCP Artifact Registry for private Cloud Run).
+- **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens grouped weekly PRs for `npm` (`vite`, `react`, `fonts`), `docker` (keeping the pinned `node:26-alpine` digest fresh), and `github-actions` (`actions`).
+- **Deployment repos:** Pull by immutable `sha-` tag, release tag (`1.0.0`), or digest (or mirror to GCP Artifact Registry for private Cloud Run).
 
 ## Project Structure
 
