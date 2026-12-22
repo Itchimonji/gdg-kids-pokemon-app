@@ -27,6 +27,16 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/dist-server ./dist-server
 COPY --from=builder /app/src/data/pokemon.json ./src/data/pokemon.json
 
+# Runtime only invokes `node dist-server/prod.js`; drop bundled package managers to eliminate their CVEs (e.g. cross-spawn).
+RUN rm -rf /usr/local/lib/node_modules/npm \
+           /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm \
+           /usr/local/bin/npx \
+           /usr/local/bin/corepack \
+           /opt/yarn* \
+           /usr/local/bin/yarn \
+           /usr/local/bin/yarnpkg
+
 USER node
 EXPOSE 8080
 
