@@ -63,7 +63,7 @@ npx tsc --noEmit -p tsconfig.app.json && npx tsc --noEmit -p tsconfig.node.json 
 This repo ships a standalone Node HTTP server (`server/prod.ts`) and pinned multi-stage `Dockerfile` for running inside a private GCP Cloud Run service (VPN-only, no public endpoint). Deployment/IaC lives in a separate repository.
 
 ```bash
-# Build production image (excludes .env via .dockerignore; pinned node:22-alpine digest)
+# Build production image (excludes .env via .dockerignore; pinned node:26-alpine digest)
 docker build -t pokebuddy:local .
 
 # Run locally with a Gemini API key
@@ -135,7 +135,7 @@ docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 
 - **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (markdown-only pushes are ignored via `paths-ignore: ['**/*.md']`; PRs run tests, build, and Trivy scan without pushing).
 - **Tags:** `latest` (default branch), `main`, `sha-<commit>`, plus semver tags (`<major>.<minor>.<patch>` and `<major>.<minor>`) on `v*.*.*` releases.
-- **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens weekly PRs for `npm`, `docker` (keeping the pinned `node:22-alpine` digest fresh), and `github-actions`.
+- **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens weekly PRs for `npm`, `docker` (keeping the pinned `node:26-alpine` digest fresh), and `github-actions`.
 - **Deployment repos:** Pull by immutable `sha-` tag or digest (or mirror to GCP Artifact Registry for private Cloud Run).
 
 ## Project Structure
@@ -146,7 +146,7 @@ docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 - `server/logger.ts`: Structured JSON logger and `X-Cloud-Trace-Context` parser for Google Cloud Logging.
 - `server/__tests__/server.test.ts`: Zero-dependency `node:test` contract tests for logger, Gemini handler, asset proxy, and prod server.
 - `server/geminiMiddleware.ts`: Thin Vite plugin wrapper reusing `server/assetProxy.ts` and `server/geminiHandler.ts` in local dev.
-- `Dockerfile` / `.dockerignore`: Pinned multi-stage `node:22-alpine` container build running as non-root `node`.
+- `Dockerfile` / `.dockerignore`: Pinned multi-stage `node:26-alpine` container build running as non-root `node`.
 - `scripts/fetch-pokemon.mjs`: Fetches `1,025` base species, `184` alternate forms, and `457` evolution chains into `src/data/pokemon.json`.
 - `src/hooks/usePokemonStore.ts`: `localStorage` store with synchronous `useRef` mirror and staggered evolution scheduler.
 - `src/utils/sound.ts`: Pure Web Audio SFX, 16-bar Pokémon-style Christmas chiptune loop, ranked EN/DE Web Speech TTS, and same-origin PokeAPI `.ogg` cry player with synth fallback.
