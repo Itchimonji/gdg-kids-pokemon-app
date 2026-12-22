@@ -1,0 +1,15 @@
+.git
+.github
+.gitignore
+.env
+.env.*
+node_modules
+dist
+dist-server
+dist-test
+article
+scripts
+*.tsbuildinfo
+*.log
+.DS_Store
+README.md

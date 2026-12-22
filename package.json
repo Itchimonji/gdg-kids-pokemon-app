@@ -1,0 +1,31 @@
+{
+  "name": "gdg-kids-pokemon-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build:client": "tsc -b && vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build": "npm run build:client && npm run build:server",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/__tests__/*.test.js",
+    "start": "NODE_ENV=production node dist-server/prod.js",
+    "preview": "vite preview",
+    "fetch-pokemon": "node scripts/fetch-pokemon.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0"
+  },
+  "devDependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.2.0"
+  }
+}

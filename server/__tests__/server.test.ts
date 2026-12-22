@@ -1,0 +1,519 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import type { GoogleGenAI } from '@google/genai';
+import { createAssetProxyHandler } from '../assetProxy.js';
+import { createGeminiApiHandler } from '../geminiHandler.js';
+import { extractTraceFields } from '../logger.js';
+import { createProdServer } from '../prod.js';
+
+interface HttpResult {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+}
+
+function sendRequest(
+  server: http.Server,
+  opts: {
+    method?: string;
+    path: string;
+    headers?: Record<string, string>;
+    body?: string;
+  },
+): Promise<HttpResult> {
+  return new Promise((resolve, reject) => {
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') {
+      reject(new Error('Server is not listening on a TCP port'));
+      return;
+    }
+
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: addr.port,
+        method: opts.method ?? 'GET',
+        path: opts.path,
+        headers: opts.headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          });
+        });
+      },
+    );
+
+    req.on('error', reject);
+    if (opts.body !== undefined) {
+      req.write(opts.body);
+    }
+    req.end();
+  });
+}
+
+async function withServer(
+  handler: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>,
+  fn: (server: http.Server) => Promise<void>,
+): Promise<void> {
+  const server = http.createServer((req, res) => {
+    void handler(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await fn(server);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve())),
+    );
+  }
+}
+
+describe('extractTraceFields', () => {
+  it('formats Cloud Logging trace and spanId when project is set', () => {
+    const req = {
+      headers: {
+        'x-cloud-trace-context': '105445aa7843bc8bf206b12000100000/12345;o=1',
+      },
+    } as unknown as http.IncomingMessage;
+
+    assert.deepEqual(extractTraceFields(req, 'my-gcp-project'), {
+      'logging.googleapis.com/trace':
+        'projects/my-gcp-project/traces/105445aa7843bc8bf206b12000100000',
+      'logging.googleapis.com/spanId': '12345',
+    });
+  });
+
+  it('returns plain traceId when project is absent', () => {
+    const prevProject = process.env.GOOGLE_CLOUD_PROJECT;
+    const prevGcloud = process.env.GCLOUD_PROJECT;
+    delete process.env.GOOGLE_CLOUD_PROJECT;
+    delete process.env.GCLOUD_PROJECT;
+    try {
+      const req = {
+        headers: { 'x-cloud-trace-context': 'abcdef0123456789/99;o=0' },
+      } as unknown as http.IncomingMessage;
+
+      assert.deepEqual(extractTraceFields(req), {
+        traceId: 'abcdef0123456789',
+        spanId: '99',
+      });
+    } finally {
+      if (prevProject !== undefined) process.env.GOOGLE_CLOUD_PROJECT = prevProject;
+      if (prevGcloud !== undefined) process.env.GCLOUD_PROJECT = prevGcloud;
+    }
+  });
+
+  it('returns empty object when header is missing or malformed', () => {
+    assert.deepEqual(
+      extractTraceFields({ headers: {} } as unknown as http.IncomingMessage, 'proj'),
+      {},
+    );
+    assert.deepEqual(
+      extractTraceFields(
+        { headers: { 'x-cloud-trace-context': 'not-hex!!' } } as unknown as http.IncomingMessage,
+        'proj',
+      ),
+      {},
+    );
+  });
+});
+
+describe('createGeminiApiHandler', () => {
+  it('reports authMode for none, api-key, and vertexai on GET and HEAD /api/health', async () => {
+    const noneApi = createGeminiApiHandler({ isProduction: true });
+    await withServer(
+      async (req, res) => {
+        await noneApi.handle(req, res);
+      },
+      async (server) => {
+        const res = await sendRequest(server, { path: '/api/health' });
+        assert.equal(res.status, 200);
+        assert.deepEqual(JSON.parse(res.body.toString('utf8')), {
+          ok: true,
+          geminiConfigured: false,
+          authMode: 'none',
+          model: 'gemini-2.5-flash',
+        });
+
+        const headRes = await sendRequest(server, { method: 'HEAD', path: '/api/health' });
+        assert.equal(headRes.status, 200);
+        assert.equal(headRes.body.byteLength, 0);
+      },
+    );
+
+    const mockClient = {
+      models: {
+        generateContent: async () => ({ text: JSON.stringify({ found: false }) }),
+      },
+    } as unknown as Pick<GoogleGenAI, 'models'>;
+
+    const keyApi = createGeminiApiHandler({ clientOverride: mockClient, apiKey: 'test' });
+    assert.equal(keyApi.authMode, 'api-key');
+
+    const vertexApi = createGeminiApiHandler({
+      clientOverride: mockClient,
+      vertexai: true,
+      project: 'demo-proj',
+    });
+    assert.equal(vertexApi.authMode, 'vertexai');
+  });
+
+  it('sanitizes unconfigured 503 messages in production and keeps .env hint in dev', async () => {
+    const prodApi = createGeminiApiHandler({ isProduction: true });
+    await withServer(
+      async (req, res) => {
+        await prodApi.handle(req, res);
+      },
+      async (server) => {
+        const res = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        assert.equal(res.status, 503);
+        const body = JSON.parse(res.body.toString('utf8')) as { error: string; message: string };
+        assert.equal(body.error, 'GEMINI_API_KEY_MISSING');
+        assert.equal(body.message.includes('.env'), false);
+      },
+    );
+
+    const devApi = createGeminiApiHandler({ isProduction: false });
+    await withServer(
+      async (req, res) => {
+        await devApi.handle(req, res);
+      },
+      async (server) => {
+        const res = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        assert.equal(res.status, 503);
+        const body = JSON.parse(res.body.toString('utf8')) as { error: string; message: string };
+        assert.equal(body.error, 'GEMINI_API_KEY_MISSING');
+        assert.equal(body.message.includes('.env'), true);
+      },
+    );
+  });
+
+  it('validates payload size, JSON syntax, and missing imageBase64', async () => {
+    const mockClient = {
+      models: {
+        generateContent: async () => ({ text: JSON.stringify({ found: false }) }),
+      },
+    } as unknown as Pick<GoogleGenAI, 'models'>;
+
+    const api = createGeminiApiHandler({
+      clientOverride: mockClient,
+      maxBodyBytes: 64,
+      isProduction: true,
+    });
+
+    await withServer(
+      async (req, res) => {
+        await api.handle(req, res);
+      },
+      async (server) => {
+        const oversized = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: 'a'.repeat(120) }),
+        });
+        assert.equal(oversized.status, 413);
+        assert.equal(JSON.parse(oversized.body.toString('utf8')).error, 'PAYLOAD_TOO_LARGE');
+
+        const badJson = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{invalid',
+        });
+        assert.equal(badJson.status, 400);
+        assert.equal(JSON.parse(badJson.body.toString('utf8')).error, 'INVALID_JSON');
+
+        const missingImg = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        assert.equal(missingImg.status, 400);
+        assert.equal(JSON.parse(missingImg.body.toString('utf8')).error, 'IMAGE_REQUIRED');
+      },
+    );
+  });
+
+  it('matches official Pokemon from catalog and maps error codes including timeout', async () => {
+    const okClient = {
+      models: {
+        generateContent: async () => ({
+          text: JSON.stringify({
+            found: true,
+            pokemonId: 25,
+            nameEn: 'Pikachu',
+            nameDe: 'Pikachu',
+            confidence: 'high',
+            funFactEn: 'Likes berries.',
+            funFactDe: 'Mag Beeren.',
+          }),
+        }),
+      },
+    } as unknown as Pick<GoogleGenAI, 'models'>;
+
+    const okApi = createGeminiApiHandler({ clientOverride: okClient, isProduction: true });
+    await withServer(
+      async (req, res) => {
+        await okApi.handle(req, res);
+      },
+      async (server) => {
+        const res = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: 'YWJj', mimeType: 'image/jpeg' }),
+        });
+        assert.equal(res.status, 200);
+        const body = JSON.parse(res.body.toString('utf8')) as {
+          found: boolean;
+          pokemon: { id: number; nameEn: string };
+        };
+        assert.equal(body.found, true);
+        assert.equal(body.pokemon.id, 25);
+        assert.equal(body.pokemon.nameEn, 'Pikachu');
+      },
+    );
+
+    const cases: Array<{ err: unknown; expectedStatus: number; expectedCode: string }> = [
+      {
+        err: Object.assign(new Error('prepayment credits depleted'), { status: 402 }),
+        expectedStatus: 402,
+        expectedCode: 'GEMINI_BILLING_DEPLETED',
+      },
+      {
+        err: Object.assign(new Error('RESOURCE_EXHAUSTED'), { status: 429 }),
+        expectedStatus: 429,
+        expectedCode: 'GEMINI_QUOTA_EXCEEDED',
+      },
+      {
+        err: Object.assign(new Error('API_KEY_INVALID'), { status: 401 }),
+        expectedStatus: 401,
+        expectedCode: 'GEMINI_INVALID_KEY',
+      },
+      {
+        err: Object.assign(new Error('model is not found'), { status: 404 }),
+        expectedStatus: 404,
+        expectedCode: 'GEMINI_MODEL_NOT_FOUND',
+      },
+      {
+        err: Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }),
+        expectedStatus: 504,
+        expectedCode: 'GEMINI_TIMEOUT',
+      },
+    ];
+
+    for (const tc of cases) {
+      const failingClient = {
+        models: {
+          generateContent: async () => {
+            throw tc.err;
+          },
+        },
+      } as unknown as Pick<GoogleGenAI, 'models'>;
+
+      const api = createGeminiApiHandler({ clientOverride: failingClient, isProduction: true });
+      await withServer(
+        async (req, res) => {
+          await api.handle(req, res);
+        },
+        async (server) => {
+          const res = await sendRequest(server, {
+            method: 'POST',
+            path: '/api/identify-pokemon',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ imageBase64: 'YWJj' }),
+          });
+          assert.equal(res.status, tc.expectedStatus);
+          const body = JSON.parse(res.body.toString('utf8')) as { error: string; message: string };
+          assert.equal(body.error, tc.expectedCode);
+          assert.equal(body.message.includes('.env'), false);
+        },
+      );
+    }
+  });
+});
+
+describe('createAssetProxyHandler', () => {
+  it('proxies allowlisted sprites and cries and serves repeat hits from LRU cache', async () => {
+    const requestedUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.endsWith('.png')) {
+        return new Response(Buffer.from('fake-png-bytes'), { status: 200 });
+      }
+      if (url.endsWith('.ogg')) {
+        return new Response(Buffer.from('fake-ogg-bytes'), { status: 200 });
+      }
+      return new Response('missing', { status: 404 });
+    };
+
+    const proxy = createAssetProxyHandler({ fetchImpl: mockFetch });
+    await withServer(
+      async (req, res) => {
+        const handled = await proxy(req, res);
+        if (!handled) {
+          res.statusCode = 404;
+          res.end();
+        }
+      },
+      async (server) => {
+        const sprite1 = await sendRequest(server, { path: '/api/assets/sprite/artwork/25.png' });
+        assert.equal(sprite1.status, 200);
+        assert.equal(sprite1.headers['content-type'], 'image/png');
+        assert.equal(sprite1.headers['cache-control'], 'public, max-age=86400');
+        assert.equal(sprite1.body.toString('utf8'), 'fake-png-bytes');
+
+        const sprite2 = await sendRequest(server, { path: '/api/assets/sprite/artwork/25.png' });
+        assert.equal(sprite2.status, 200);
+        assert.equal(requestedUrls.length, 1);
+        assert.equal(
+          requestedUrls[0],
+          'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png',
+        );
+
+        const cry = await sendRequest(server, { path: '/api/assets/cry/latest/25.ogg' });
+        assert.equal(cry.status, 200);
+        assert.equal(cry.headers['content-type'], 'audio/ogg');
+        assert.equal(
+          requestedUrls[1],
+          'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/25.ogg',
+        );
+      },
+    );
+  });
+
+  it('rejects invalid paths without calling upstream and maps 404/timeout properly', async () => {
+    let calls = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      calls += 1;
+      const url = String(input);
+      if (url.endsWith('/9999.png')) {
+        return new Response('not found', { status: 404 });
+      }
+      throw Object.assign(new Error('timeout'), { name: 'AbortError' });
+    };
+
+    const proxy = createAssetProxyHandler({ fetchImpl: mockFetch });
+    await withServer(
+      async (req, res) => {
+        await proxy(req, res);
+      },
+      async (server) => {
+        const badVariant = await sendRequest(server, { path: '/api/assets/sprite/evil/25.png' });
+        assert.equal(badVariant.status, 400);
+
+        const nonNumeric = await sendRequest(server, { path: '/api/assets/sprite/artwork/abc.png' });
+        assert.equal(nonNumeric.status, 400);
+
+        const traversal = await sendRequest(server, {
+          path: '/api/assets/sprite/artwork/../25.png',
+        });
+        assert.equal(traversal.status, 400);
+        assert.equal(calls, 0);
+
+        const notFound = await sendRequest(server, { path: '/api/assets/sprite/artwork/9999.png' });
+        assert.equal(notFound.status, 404);
+
+        const timeout = await sendRequest(server, { path: '/api/assets/sprite/artwork/1.png' });
+        assert.equal(timeout.status, 504);
+      },
+    );
+  });
+});
+
+describe('createProdServer', () => {
+  it('serves pre-compressed static files with self-only CSP, caching, traversal protection, and SPA fallback', async () => {
+    const tempDist = await mkdtemp(path.join(tmpdir(), 'pokebuddy-dist-'));
+    try {
+      await mkdir(path.join(tempDist, 'assets'), { recursive: true });
+      const htmlContent = `<!doctype html><html><body>${'Hello PokeBuddy! '.repeat(40)}</body></html>`;
+      const jsContent = `console.log("${'pikachu-'.repeat(80)}");`;
+      await writeFile(path.join(tempDist, 'index.html'), htmlContent, 'utf8');
+      await writeFile(path.join(tempDist, 'assets', 'app.js'), jsContent, 'utf8');
+
+      const { server, catalogCount, staticFileCount } = await createProdServer({
+        distDir: tempDist,
+        geminiOptions: { isProduction: true },
+      });
+      assert.equal(catalogCount, 1025);
+      assert.equal(staticFileCount, 2);
+
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      try {
+        const indexRes = await sendRequest(server, { path: '/' });
+        assert.equal(indexRes.status, 200);
+        assert.equal(indexRes.headers['cache-control'], 'no-cache');
+        assert.equal(indexRes.headers['x-content-type-options'], 'nosniff');
+        assert.equal(
+          indexRes.headers['permissions-policy'],
+          'camera=(self), microphone=(self), geolocation=()',
+        );
+        const csp = String(indexRes.headers['content-security-policy']);
+        assert.equal(csp.includes('raw.githubusercontent.com'), false);
+        assert.equal(csp.includes('fonts.googleapis.com'), false);
+        assert.equal(csp.includes("connect-src 'self'"), true);
+        assert.equal(indexRes.body.toString('utf8'), htmlContent);
+
+        const brRes = await sendRequest(server, {
+          path: '/assets/app.js',
+          headers: { 'Accept-Encoding': 'br, gzip' },
+        });
+        assert.equal(brRes.status, 200);
+        assert.equal(brRes.headers['cache-control'], 'public, max-age=31536000, immutable');
+        assert.equal(brRes.headers['content-encoding'], 'br');
+        assert.equal(brRes.headers['vary'], 'Accept-Encoding');
+        assert.equal(brotliDecompressSync(brRes.body).toString('utf8'), jsContent);
+
+        const gzRes = await sendRequest(server, {
+          path: '/assets/app.js',
+          headers: { 'Accept-Encoding': 'gzip' },
+        });
+        assert.equal(gzRes.status, 200);
+        assert.equal(gzRes.headers['content-encoding'], 'gzip');
+        assert.equal(gzRes.headers['vary'], 'Accept-Encoding');
+        assert.equal(gunzipSync(gzRes.body).toString('utf8'), jsContent);
+
+        const traversal = await sendRequest(server, { path: '/%2e%2e/package.json' });
+        assert.equal(traversal.status, 403);
+
+        const spa = await sendRequest(server, { path: '/pokedex/pikachu' });
+        assert.equal(spa.status, 200);
+        assert.equal(spa.body.toString('utf8'), htmlContent);
+
+        const unknownApi = await sendRequest(server, { path: '/api/unknown' });
+        assert.equal(unknownApi.status, 404);
+        assert.equal(JSON.parse(unknownApi.body.toString('utf8')).error, 'NOT_FOUND');
+      } finally {
+        await new Promise<void>((resolve, reject) =>
+          server.close((err) => (err ? reject(err) : resolve())),
+        );
+      }
+    } finally {
+      await rm(tempDist, { recursive: true, force: true });
+    }
+  });
+});
