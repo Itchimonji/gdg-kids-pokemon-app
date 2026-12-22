@@ -1,5 +1,7 @@
 # PokéBuddy — Kids Pokémon App (Built with Google Antigravity)
 
+[![Publish Container to GHCR](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-container.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-container.yml)
+
 A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 38 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 6, TypeScript, PokeAPI, and Gemini 2.5 Flash.
 
 ## Features
@@ -112,12 +114,12 @@ Browsers make zero third-party requests (fonts are bundled via `@fontsource/*`, 
 
 ### GitHub Container Registry (GHCR)
 
-[`.github/workflows/publish-container.yml`](.github/workflows/publish-container.yml) runs `npm test`, `npm run build`, and all four TypeScript checks before building the `linux/amd64` image and pushing to `ghcr.io/itchimonji/gdg-kids-pokemon-app`. SLSA build provenance (`actions/attest-build-provenance@v2`) is attached automatically on public repositories and skipped on private ones (`github.event.repository.private == false`).
+[`.github/workflows/publish-container.yml`](.github/workflows/publish-container.yml) runs `npm test`, `npm run build`, and all four TypeScript checks, scans the built `linux/amd64` image with Trivy (uploading `CRITICAL`/`HIGH` SARIF results to GitHub Security and failing on fixable `CRITICAL` CVEs), and pushes a multi-arch (`linux/amd64,linux/arm64`) image to `ghcr.io/itchimonji/gdg-kids-pokemon-app`. SLSA build provenance (`actions/attest-build-provenance@v2`) is attached automatically on public repositories and skipped on private ones (`github.event.repository.private == false`).
 
 #### Pull and Run the Pre-Built Container
 
 ```bash
-# Pull the latest linux/amd64 image from GHCR
+# Pull the latest multi-arch image (linux/amd64 for Cloud Run, linux/arm64 for Apple Silicon)
 docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
 
 # Run locally with a Gemini API key
@@ -131,8 +133,9 @@ docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 
 > Note: Public `docker pull` works without authentication once the GHCR package visibility is set to **Public** under **Packages → `gdg-kids-pokemon-app` → Package settings**.
 
-- **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (PRs run tests and Docker build validation without pushing).
+- **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (markdown-only pushes are ignored via `paths-ignore: ['**/*.md']`; PRs run tests, build, and Trivy scan without pushing).
 - **Tags:** `latest` (default branch), `main`, `sha-<commit>`, plus semver tags (`<major>.<minor>.<patch>` and `<major>.<minor>`) on `v*.*.*` releases.
+- **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens weekly PRs for `npm`, `docker` (keeping the pinned `node:22-alpine` digest fresh), and `github-actions`.
 - **Deployment repos:** Pull by immutable `sha-` tag or digest (or mirror to GCP Artifact Registry for private Cloud Run).
 
 ## Project Structure
@@ -153,3 +156,7 @@ docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 ## Architecture Note
 
 The Gemini API call and PokeAPI asset proxy run strictly server-side (`server/geminiHandler.ts`, `server/assetProxy.ts`) via Vite middleware in local dev and the standalone Node HTTP server (`server/prod.ts`) in production containers, so credentials stay off the client and browsers make zero third-party requests.
+
+## License & Disclaimer
+
+Source code is licensed under the [MIT License](LICENSE). PokéBuddy is an unofficial, non-commercial educational project using [PokeAPI](https://pokeapi.co/) data; Pokémon names, trademarks, and artwork belong to Nintendo, Creatures Inc., and GAME FREAK Inc.
