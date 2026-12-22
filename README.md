@@ -1,6 +1,6 @@
 # PokéBuddy — Kids Pokémon App (Built with Google Antigravity)
 
-A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 37 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 6, TypeScript, PokeAPI, and Gemini 2.5 Flash.
+A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 38 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 6, TypeScript, PokeAPI, and Gemini 2.5 Flash.
 
 ## Features
 
@@ -112,7 +112,24 @@ Browsers make zero third-party requests (fonts are bundled via `@fontsource/*`, 
 
 ### GitHub Container Registry (GHCR)
 
-[`.github/workflows/publish-container.yml`](.github/workflows/publish-container.yml) runs `npm test`, `npm run build`, and all four TypeScript checks before building the `linux/amd64` image and pushing to `ghcr.io/itchimonji/gdg-kids-pokemon-app` with build provenance attestation.
+[`.github/workflows/publish-container.yml`](.github/workflows/publish-container.yml) runs `npm test`, `npm run build`, and all four TypeScript checks before building the `linux/amd64` image and pushing to `ghcr.io/itchimonji/gdg-kids-pokemon-app`. SLSA build provenance (`actions/attest-build-provenance@v2`) is attached automatically on public repositories and skipped on private ones (`github.event.repository.private == false`).
+
+#### Pull and Run the Pre-Built Container
+
+```bash
+# Pull the latest linux/amd64 image from GHCR
+docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
+
+# Run locally with a Gemini API key
+docker run --rm -p 8080:8080 \
+  -e GEMINI_API_KEY="$GEMINI_API_KEY" \
+  ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
+
+# Or pull an immutable commit tag (recommended for Cloud Run deployment repos)
+docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
+```
+
+> Note: Public `docker pull` works without authentication once the GHCR package visibility is set to **Public** under **Packages → `gdg-kids-pokemon-app` → Package settings**.
 
 - **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (PRs run tests and Docker build validation without pushing).
 - **Tags:** `latest` (default branch), `main`, `sha-<commit>`, plus semver tags (`<major>.<minor>.<patch>` and `<major>.<minor>`) on `v*.*.*` releases.
