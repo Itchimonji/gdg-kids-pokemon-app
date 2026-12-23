@@ -6,10 +6,16 @@ on:
     tags: ['v*.*.*']
     paths-ignore:
       - '**/*.md'
+      - 'deployment/**'
+      - '.github/workflows/publish-helm.yml'
+      - '.github/workflows/validate-terraform.yml'
   pull_request:
     branches: [main]
     paths-ignore:
       - '**/*.md'
+      - 'deployment/**'
+      - '.github/workflows/publish-helm.yml'
+      - '.github/workflows/validate-terraform.yml'
   workflow_dispatch:
 
 concurrency:

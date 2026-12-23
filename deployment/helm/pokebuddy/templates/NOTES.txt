@@ -1,0 +1,24 @@
+PokéBuddy has been deployed!
+
+1. Get the application URL:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "pokebuddy.fullname" . }} 8080:{{ .Values.service.port }}
+  echo "Visit http://127.0.0.1:8080"
+{{- end }}
+
+2. Verify the health endpoint:
+  curl http://127.0.0.1:8080/api/health
+  # or run:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+
+3. Reminder:
+  - Browsers require HTTPS (or localhost) for webcam scanning (getUserMedia).
+{{- if and (eq .Values.gemini.authMode "api-key") (empty .Values.gemini.apiKey.existingSecret) (empty .Values.gemini.apiKey.value) }}
+  - GEMINI_API_KEY is not configured yet. The app will run in Demo Scan mode until you set gemini.apiKey.existingSecret or switch to gemini.authMode=vertexai.
+{{- end }}

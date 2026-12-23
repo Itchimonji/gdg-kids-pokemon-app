@@ -9,3 +9,9 @@ dist-test/
 *.log
 *.tsbuildinfo
 article/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl

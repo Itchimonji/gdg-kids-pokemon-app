@@ -1,8 +1,10 @@
 # PokéBuddy — Kids Pokémon App (Built with Google Antigravity)
 
 [![Publish Container to GHCR](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-container.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-container.yml)
+[![Publish Helm Chart to GHCR](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml)
+[![Validate Terraform](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml)
 
-A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 38 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 6, TypeScript, PokeAPI, and Gemini 2.5 Flash.
+A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 39 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 6, TypeScript, PokeAPI, and Gemini 2.5 Flash.
 
 ## Features
 
@@ -134,10 +136,30 @@ docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 
 > Note: The GHCR package is **Public** (no authentication required for `docker pull`). Release notes are available on the [v1.0.0 GitHub Release](https://github.com/Itchimonji/gdg-kids-pokemon-app/releases/tag/v1.0.0).
 
-- **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (markdown-only pushes are ignored via `paths-ignore: ['**/*.md']`; PRs run tests, build, and Trivy scan without pushing).
+- **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (markdown-only and `deployment/**` pushes are ignored via `paths-ignore`; PRs run tests, build, and Trivy scan without pushing).
 - **Tags:** `latest` (default branch), `main`, `sha-<commit>`, plus semver tags (`<major>.<minor>.<patch>` and `<major>.<minor>`) on `v*.*.*` releases.
-- **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens grouped weekly PRs for `npm` (`vite`, `react`, `fonts`), `docker` (keeping the pinned `node:26-alpine` digest fresh), and `github-actions` (`actions`).
+- **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens grouped weekly PRs for `npm` (`vite`, `react`, `fonts`), `docker` (keeping the pinned `node:26-alpine` digest fresh), `terraform` (`hashicorp/google`), and `github-actions` (`actions`).
 - **Deployment repos:** Pull by immutable `sha-` tag, release tag (`1.0.0`), or digest (or mirror to GCP Artifact Registry for private Cloud Run).
+
+## Deployment (`deployment/`)
+
+Ready-to-use deployment templates live under [`deployment/`](deployment/README.md):
+
+- **Kubernetes Helm Chart ([`deployment/helm/pokebuddy/`](deployment/helm/pokebuddy/)):** `restricted` Pod Security compliant (`readOnlyRootFilesystem: true`, `uid=1000`), `values.schema.json` input validation, `GET /api/health` startup/readiness/liveness probes, optional TLS Ingress, HPA, PDB, NetworkPolicy, and `api-key` (`existingSecret`) or `vertexai` (GKE Workload Identity) modes. Automatically linted, uploaded as a `.tgz` workflow artifact, and published as an OCI chart by [`.github/workflows/publish-helm.yml`](.github/workflows/publish-helm.yml).
+  ```bash
+  # Install published OCI chart from GHCR (or use ./deployment/helm/pokebuddy)
+  helm upgrade --install pokebuddy oci://ghcr.io/itchimonji/gdg-kids-pokemon-app/charts/pokebuddy \
+    --version 0.1.0 \
+    --namespace pokebuddy --create-namespace \
+    --set gemini.authMode=api-key \
+    --set gemini.apiKey.existingSecret=pokebuddy-gemini
+  ```
+- **Private Google Cloud Run Terraform ([`deployment/terraform/cloud-run/`](deployment/terraform/cloud-run/)):** Deploys Cloud Run v2 with `INGRESS_TRAFFIC_INTERNAL_ONLY`, a dedicated least-privilege service account, keyless Vertex AI ADC (or Secret Manager secret container without storing values in state), optional Direct VPC Egress, and an Artifact Registry Remote Repository proxying `https://ghcr.io`. Automatically formatted, validated, and scanned with Trivy IaC by [`.github/workflows/validate-terraform.yml`](.github/workflows/validate-terraform.yml).
+  ```bash
+  cd deployment/terraform/cloud-run
+  cp terraform.tfvars.example terraform.tfvars
+  terraform init && terraform plan && terraform apply
+  ```
 
 ## Project Structure
 
@@ -148,6 +170,8 @@ docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 - `server/__tests__/server.test.ts`: Zero-dependency `node:test` contract tests for logger, Gemini handler, asset proxy, and prod server.
 - `server/geminiMiddleware.ts`: Thin Vite plugin wrapper reusing `server/assetProxy.ts` and `server/geminiHandler.ts` in local dev.
 - `Dockerfile` / `.dockerignore`: Pinned multi-stage `node:26-alpine` container build running as non-root `node`.
+- `deployment/helm/pokebuddy/`: Kubernetes Helm chart (`restricted` PSA, probes, optional Ingress/HPA/PDB/NetworkPolicy).
+- `deployment/terraform/cloud-run/`: Private Cloud Run v2 Terraform configuration with Artifact Registry GHCR remote repo.
 - `scripts/fetch-pokemon.mjs`: Fetches `1,025` base species, `184` alternate forms, and `457` evolution chains into `src/data/pokemon.json`.
 - `src/hooks/usePokemonStore.ts`: `localStorage` store with synchronous `useRef` mirror and staggered evolution scheduler.
 - `src/utils/sound.ts`: Pure Web Audio SFX, 16-bar Pokémon-style Christmas chiptune loop, ranked EN/DE Web Speech TTS, and same-origin PokeAPI `.ogg` cry player with synth fallback.

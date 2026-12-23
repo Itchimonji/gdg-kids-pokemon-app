@@ -1,0 +1,25 @@
+project_id = "your-gcp-project-id"
+region     = "europe-west3"
+image_tag  = "1.0.0"
+
+# Recommended for GCP: keyless Vertex AI ADC (zero static API keys)
+gemini_auth_mode = "vertexai"
+vertex_location  = "europe-west3"
+
+# Alternative: Secret Manager API key (populate value out-of-band via gcloud)
+# gemini_auth_mode         = "api-key"
+# gemini_api_key_secret_id = "pokebuddy-gemini-api-key"
+
+# Private VPN-only ingress (no public endpoint)
+ingress = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+
+# Grant invoke access strictly to your VPN users/group or internal LB service account
+invoker_members = [
+  # "user:you@example.com",
+  # "group:family@example.com",
+]
+
+# Optional: attach Direct VPC Egress to reach private services or route outbound traffic via Cloud NAT
+# vpc_network    = "projects/your-gcp-project-id/global/networks/your-vpc"
+# vpc_subnetwork = "projects/your-gcp-project-id/regions/europe-west3/subnetworks/your-subnet"
+# vpc_egress     = "PRIVATE_RANGES_ONLY"

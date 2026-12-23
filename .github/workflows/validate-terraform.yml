@@ -1,0 +1,70 @@
+name: Validate Terraform
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'deployment/terraform/**'
+      - '.github/workflows/validate-terraform.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'deployment/terraform/**'
+      - '.github/workflows/validate-terraform.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  validate:
+    name: Validate & Scan Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: Check Terraform formatting
+        run: terraform -chdir=deployment/terraform/cloud-run fmt -check -recursive
+
+      - name: Initialize Terraform (no backend)
+        run: terraform -chdir=deployment/terraform/cloud-run init -backend=false
+
+      - name: Validate Terraform configuration
+        run: terraform -chdir=deployment/terraform/cloud-run validate
+
+      - name: Scan Terraform with Trivy (SARIF report)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: deployment/terraform/cloud-run
+          format: sarif
+          output: trivy-tf.sarif
+          severity: CRITICAL,HIGH
+          exit-code: '0'
+
+      - name: Upload Trivy Terraform SARIF report
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-tf.sarif
+          category: trivy-terraform
+
+      - name: Fail build on CRITICAL Terraform misconfigurations
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: deployment/terraform/cloud-run
+          format: table
+          severity: CRITICAL
+          exit-code: '1'

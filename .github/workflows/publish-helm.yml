@@ -1,0 +1,119 @@
+name: Publish Helm Chart to GHCR
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'deployment/helm/pokebuddy/**'
+      - '.github/workflows/publish-helm.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'deployment/helm/pokebuddy/**'
+      - '.github/workflows/publish-helm.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint & Render Helm Chart
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+
+      - name: Lint Helm chart (default values)
+        run: helm lint deployment/helm/pokebuddy
+
+      - name: Lint Helm chart (full feature matrix)
+        run: >-
+          helm lint deployment/helm/pokebuddy
+          --set gemini.authMode=vertexai
+          --set gemini.vertexai.project=demo-proj
+          --set ingress.enabled=true
+          --set autoscaling.enabled=true
+          --set podDisruptionBudget.enabled=true
+          --set networkPolicy.enabled=true
+
+      - name: Validate rendered manifests
+        run: |
+          helm template pokebuddy deployment/helm/pokebuddy \
+            | python3 -c "import sys, yaml; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]; assert len(docs) >= 4; print(f'Default OK: {len(docs)} resources')"
+          helm template pokebuddy deployment/helm/pokebuddy \
+            --set gemini.authMode=vertexai \
+            --set gemini.vertexai.project=demo-proj \
+            --set ingress.enabled=true \
+            --set autoscaling.enabled=true \
+            --set podDisruptionBudget.enabled=true \
+            --set networkPolicy.enabled=true \
+            | python3 -c "import sys, yaml; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]; assert len(docs) >= 8; print(f'Full OK: {len(docs)} resources')"
+          helm template pokebuddy deployment/helm/pokebuddy \
+            --set gemini.authMode=api-key \
+            --set gemini.apiKey.value=test-key \
+            | python3 -c "import sys, yaml; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]; assert len(docs) >= 5; print(f'Inline secret OK: {len(docs)} resources')"
+
+  publish:
+    name: Package & Push Helm Chart
+    needs: lint
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+
+      - name: Compute lowercase GHCR chart path
+        id: chart
+        run: |
+          echo "oci_repo=ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')/charts" >> "$GITHUB_OUTPUT"
+          echo "chart_name=pokebuddy" >> "$GITHUB_OUTPUT"
+
+      - name: Package Helm chart
+        run: helm package deployment/helm/pokebuddy --destination ./dist-helm
+
+      - name: Upload packaged chart as workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pokebuddy-helm-chart
+          path: dist-helm/pokebuddy-*.tgz
+          retention-days: 30
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "${GITHUB_TOKEN}" | helm registry login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+
+      - name: Push Helm chart OCI artifact to GHCR
+        id: push
+        run: |
+          set -o pipefail
+          helm push dist-helm/pokebuddy-*.tgz "oci://${{ steps.chart.outputs.oci_repo }}" 2>&1 | tee push.log
+          DIGEST=$(awk '/^Digest:/ { print $2 }' push.log | tail -n 1)
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest Helm chart provenance
+        # GitHub only persists attestations on public repos (for user-owned accounts).
+        if: github.event.repository.private == false && steps.push.outputs.digest != ''
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.chart.outputs.oci_repo }}/${{ steps.chart.outputs.chart_name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

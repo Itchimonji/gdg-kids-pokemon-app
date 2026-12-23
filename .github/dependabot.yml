@@ -27,6 +27,13 @@ updates:
       day: monday
     open-pull-requests-limit: 3
 
+  - package-ecosystem: terraform
+    directory: "/deployment/terraform/cloud-run"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
