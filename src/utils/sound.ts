@@ -364,13 +364,26 @@ export function playPokemonCry({
     }
     currentCryAudio = null;
   }
+  if (releaseActiveCryDuck) {
+    releaseActiveCryDuck();
+    releaseActiveCryDuck = null;
+  }
 
   const baseId = fallbackId ?? id;
   const probe = new Audio();
   if (!probe.canPlayType || !probe.canPlayType('audio/ogg')) {
+    const releaseSynthDuck = beginMusicDuck(750);
+    releaseActiveCryDuck = releaseSynthDuck;
+    window.setTimeout(() => {
+      releaseSynthDuck();
+      if (releaseActiveCryDuck === releaseSynthDuck) releaseActiveCryDuck = null;
+    }, 700);
     playSynthesizedPokemonCry(id, primaryType, mood);
     return;
   }
+
+  const releaseCryDuck = beginMusicDuck(3500);
+  releaseActiveCryDuck = releaseCryDuck;
 
   const urls = Array.from(
     new Set([
@@ -383,6 +396,10 @@ export function playPokemonCry({
   const tryPlayIndex = (index: number) => {
     if (index >= urls.length) {
       playSynthesizedPokemonCry(id, primaryType, mood);
+      window.setTimeout(() => {
+        releaseCryDuck();
+        if (releaseActiveCryDuck === releaseCryDuck) releaseActiveCryDuck = null;
+      }, 700);
       return;
     }
 
@@ -405,6 +422,8 @@ export function playPokemonCry({
       'ended',
       () => {
         if (currentCryAudio === audio) currentCryAudio = null;
+        releaseCryDuck();
+        if (releaseActiveCryDuck === releaseCryDuck) releaseActiveCryDuck = null;
       },
       { once: true },
     );
@@ -527,11 +546,27 @@ function speakUtterance(text: string, lang: Lang): void {
   utterance.rate = 0.95;
   utterance.pitch = 1.05;
 
+  if (releaseActiveSpeechDuck) {
+    releaseActiveSpeechDuck();
+    releaseActiveSpeechDuck = null;
+  }
+
+  const releaseSpeechDuck = beginMusicDuck(10_000);
+  releaseActiveSpeechDuck = releaseSpeechDuck;
+  const handleDone = () => {
+    releaseSpeechDuck();
+    if (releaseActiveSpeechDuck === releaseSpeechDuck) {
+      releaseActiveSpeechDuck = null;
+    }
+  };
+  utterance.onend = handleDone;
+  utterance.onerror = handleDone;
+
   const doSpeak = () => {
     try {
       synth.speak(utterance);
     } catch {
-      // Ignore speech synthesis errors on unsupported browsers
+      handleDone();
     }
   };
 
@@ -543,10 +578,39 @@ function speakUtterance(text: string, lang: Lang): void {
   }
 }
 
+let activeSequenceId = 0;
+let cancelActiveSequence: (() => void) | null = null;
+
+export function stopSpeaking(): void {
+  activeSequenceId += 1;
+  if (cancelActiveSequence) {
+    const cancel = cancelActiveSequence;
+    cancelActiveSequence = null;
+    cancel();
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+  }
+  if (releaseActiveSpeechDuck) {
+    releaseActiveSpeechDuck();
+    releaseActiveSpeechDuck = null;
+  }
+}
+
 export function speakText(text: string, lang: Lang, enabled: boolean): void {
   const trimmed = text.trim();
   if (!enabled || !trimmed || typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return;
+  }
+
+  if (cancelActiveSequence) {
+    const cancel = cancelActiveSequence;
+    cancelActiveSequence = null;
+    cancel();
   }
 
   try {
@@ -571,6 +635,141 @@ export function speakText(text: string, lang: Lang, enabled: boolean): void {
   } catch {
     // Ignore speech synthesis errors on unsupported browsers
   }
+}
+
+export function speakSequence(
+  items: Array<{ id?: string; text: string }>,
+  lang: Lang,
+  enabled: boolean,
+  callbacks?: { onItemStart?: (id?: string) => void; onDone?: () => void },
+): () => void {
+  const cleaned = items
+    .map((item) => ({ id: item.id, text: item.text.trim() }))
+    .filter((item) => item.text.length > 0);
+
+  if (
+    !enabled ||
+    cleaned.length === 0 ||
+    typeof window === 'undefined' ||
+    !('speechSynthesis' in window)
+  ) {
+    callbacks?.onDone?.();
+    return () => {};
+  }
+
+  stopSpeaking();
+  const seqId = activeSequenceId;
+  let cancelled = false;
+  let itemSafetyTimer: number | null = null;
+  let nextTimer: number | null = null;
+
+  const releaseDuck = beginMusicDuck(30_000);
+  releaseActiveSpeechDuck = releaseDuck;
+
+  const finish = (invokeDone: boolean) => {
+    if (cancelled) return;
+    cancelled = true;
+    if (itemSafetyTimer !== null) {
+      window.clearTimeout(itemSafetyTimer);
+      itemSafetyTimer = null;
+    }
+    if (nextTimer !== null) {
+      window.clearTimeout(nextTimer);
+      nextTimer = null;
+    }
+    releaseDuck();
+    if (releaseActiveSpeechDuck === releaseDuck) {
+      releaseActiveSpeechDuck = null;
+    }
+    if (cancelActiveSequence === cancel) {
+      cancelActiveSequence = null;
+    }
+    if (invokeDone) {
+      callbacks?.onDone?.();
+    }
+  };
+
+  const cancel = () => {
+    finish(false);
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+  };
+  cancelActiveSequence = cancel;
+
+  const synth = window.speechSynthesis;
+
+  const speakAt = (index: number) => {
+    if (cancelled || seqId !== activeSequenceId) return;
+    if (index >= cleaned.length) {
+      finish(true);
+      return;
+    }
+
+    const item = cleaned[index];
+    callbacks?.onItemStart?.(item.id);
+
+    const utterance = new SpeechSynthesisUtterance(item.text);
+    const voice = pickVoiceForLang(lang);
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+    } else {
+      utterance.lang = lang === 'de' ? 'de-DE' : 'en-US';
+    }
+    utterance.rate = 0.94;
+    utterance.pitch = 1.05;
+
+    let advanced = false;
+    const advance = () => {
+      if (advanced || cancelled || seqId !== activeSequenceId) return;
+      advanced = true;
+      if (itemSafetyTimer !== null) {
+        window.clearTimeout(itemSafetyTimer);
+        itemSafetyTimer = null;
+      }
+      nextTimer = window.setTimeout(() => speakAt(index + 1), 160);
+    };
+
+    utterance.onend = advance;
+    utterance.onerror = advance;
+    itemSafetyTimer = window.setTimeout(advance, 6000);
+
+    try {
+      synth.speak(utterance);
+    } catch {
+      advance();
+    }
+  };
+
+  const begin = () => {
+    if (cancelled || seqId !== activeSequenceId) return;
+    speakAt(0);
+  };
+
+  try {
+    const voices = refreshVoices();
+    if (voices.length > 0) {
+      begin();
+    } else {
+      let started = false;
+      const handleVoices = () => {
+        if (started) return;
+        started = true;
+        synth.removeEventListener?.('voiceschanged', handleVoices);
+        refreshVoices();
+        begin();
+      };
+      synth.addEventListener?.('voiceschanged', handleVoices);
+      window.setTimeout(handleVoices, 250);
+    }
+  } catch {
+    finish(true);
+  }
+
+  return cancel;
 }
 
 export function speakPokemonName(name: string, lang: Lang, enabled: boolean): void {
@@ -657,6 +856,9 @@ const CHRISTMAS_BASS_BY_BAR: Array<[string, string]> = [
 
 const SPARKLE_ARPEGGIO = ['C6', 'E6', 'G6', 'E6'];
 
+const MUSIC_NORMAL_GAIN = 0.28;
+const MUSIC_DUCKED_GAIN = 0.06;
+
 let musicRunning = false;
 let musicTimerId: number | null = null;
 let musicMasterGain: GainNode | null = null;
@@ -665,6 +867,43 @@ let musicNoiseBuffer: AudioBuffer | null = null;
 let musicNextNoteTime = 0;
 let musicCurrentStep = 0;
 let musicUnlockCleanup: (() => void) | null = null;
+let musicDuckCount = 0;
+let releaseActiveSpeechDuck: (() => void) | null = null;
+let releaseActiveCryDuck: (() => void) | null = null;
+
+function applyMusicGain(fadeSec: number): void {
+  if (!musicMasterGain || !audioCtx) return;
+  try {
+    const now = audioCtx.currentTime;
+    const target = musicDuckCount > 0 ? MUSIC_DUCKED_GAIN : MUSIC_NORMAL_GAIN;
+    musicMasterGain.gain.cancelScheduledValues(now);
+    musicMasterGain.gain.setValueAtTime(Math.max(0.0001, musicMasterGain.gain.value), now);
+    musicMasterGain.gain.linearRampToValueAtTime(target, now + fadeSec);
+  } catch {
+    // Ignore audio gain ramp errors
+  }
+}
+
+function beginMusicDuck(maxMs: number): () => void {
+  let released = false;
+  musicDuckCount += 1;
+  applyMusicGain(0.08);
+
+  const release = () => {
+    if (released) return;
+    released = true;
+    window.clearTimeout(safetyTimer);
+    musicDuckCount = Math.max(0, musicDuckCount - 1);
+    applyMusicGain(0.35);
+  };
+
+  const safetyTimer = window.setTimeout(release, maxMs);
+  return release;
+}
+
+export function startSpeechListenDuck(): () => void {
+  return beginMusicDuck(15_000);
+}
 
 function ensureSleighBellBuffer(ctx: AudioContext): AudioBuffer {
   if (musicNoiseBuffer && musicNoiseBuffer.sampleRate === ctx.sampleRate) {
@@ -782,7 +1021,10 @@ function beginMusicScheduler(ctx: AudioContext): void {
 
   const master = ctx.createGain();
   master.gain.setValueAtTime(0.0001, ctx.currentTime);
-  master.gain.linearRampToValueAtTime(0.28, ctx.currentTime + 0.35);
+  master.gain.linearRampToValueAtTime(
+    musicDuckCount > 0 ? MUSIC_DUCKED_GAIN : MUSIC_NORMAL_GAIN,
+    ctx.currentTime + 0.35,
+  );
   master.connect(ctx.destination);
 
   const leadFilter = ctx.createBiquadFilter();

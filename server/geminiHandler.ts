@@ -48,7 +48,7 @@ export interface GeminiApiHandler {
 const DEFAULT_MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB limit (client resizes images to 768px JPEG)
 const DEFAULT_TIMEOUT_MS = 25_000;
 const DEFAULT_LOCATION = 'europe-west3';
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash';
 
 let cachedPokemon: PokemonRecord[] | null = null;
 
@@ -229,6 +229,7 @@ export function createGeminiApiHandler(options: GeminiHandlerOptions): GeminiApi
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const isProd = Boolean(options.isProduction);
   const project = options.project;
+  const location = options.location || DEFAULT_LOCATION;
   const { ai, authMode } = initGeminiClient(options);
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
@@ -583,13 +584,15 @@ export function createGeminiApiHandler(options: GeminiHandlerOptions): GeminiApi
             latencyMs,
             model,
             authMode,
+            location: authMode === 'vertexai' ? location : undefined,
+            providerMessage: parsedDetails || undefined,
             ...traceFields,
           });
           sendJson(res, 404, {
             error: 'GEMINI_MODEL_NOT_FOUND',
             message: isProd
               ? 'Configured Gemini model is unavailable.'
-              : 'Gemini model not found (404). Check GEMINI_MODEL in .env (default: gemini-2.5-flash).',
+              : 'Gemini model not found (404). Check GEMINI_MODEL in .env (default: gemini-3.5-flash).',
           });
           return true;
         }
@@ -599,9 +602,11 @@ export function createGeminiApiHandler(options: GeminiHandlerOptions): GeminiApi
           statusCode: parsedCode ?? 502,
           errorCode: 'GEMINI_REQUEST_FAILED',
           providerStatus: parsedStatusText || undefined,
+          providerMessage: parsedDetails || undefined,
           latencyMs,
           model,
           authMode,
+          location: authMode === 'vertexai' ? location : undefined,
           ...traceFields,
         });
         sendJson(res, 502, {

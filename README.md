@@ -4,7 +4,7 @@
 [![Publish Helm Chart to GHCR](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml)
 [![Validate Terraform](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml)
 
-A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 40 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 8, TypeScript, PokeAPI, and Gemini 2.5 Flash.
+A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 41 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 8, TypeScript, PokeAPI, and Gemini 2.5 Flash.
 
 ## Features
 
@@ -21,6 +21,9 @@ A kid-friendly, bilingual (English / German) Pokémon web app built iteratively 
   - `1,025` base species (Gen 1–9) plus `184` regional, alternate-type, and Mega forms (`1,209` total entries), paginated to 60 lazy-loaded cards per batch.
   - Golden **Shiny / Schillernd** mode with a 4-step image fallback chain for regional forms missing high-resolution shiny artwork.
   - Pre-reader friendly 18-type icon filter bar, starter-thumbnail Gen 1–9 pills, icon-labeled status filters (`All`, `Forms`, `Discovered`, `Fed`), Web Speech microphone voice search, and a detail modal with form switcher thumbnails.
+- **Poké Quiz (`Poké Quiz` / `Poké-Quiz`):**
+  - Three pre-reader-friendly modes: **Shadow** (`Who’s that Pokémon?` silhouette reveal with read-aloud choices), **Type** (4 elemental buttons excluding dual-type collisions), and **Cry** (auto-playing official same-origin PokeAPI cry with pulsing replay button and 4 picture cards).
+  - Switch between **Favorites** (Gen 1 + buddies + discovered) and **All 1,025**, track live **Streak**, persistent **Best**, and **Solved** counts in `localStorage`, discover guessed species automatically, and jump straight to **Feed**.
 - **Seasonal Christmas Experience:**
   - Global midnight-blue-to-evergreen winter theme with drifting snow, warm gold and crimson accents, and a continuous 3-voice Web Audio holiday chiptune/music-box loop (`132 BPM`) controlled by a persistent **Music On/Off / Musik an/aus** pill in the top toolbar.
   - **Advent Calendar (Dec 1–23):** Fixed shuffled 24-door grid with unique Pokémon cover art and an aligned golden Pokéball Bézier garland. Opened doors reveal their treat for `2.2s` before fading away to unveil the Pokémon across a 4-tier perspective snowfield (with directional moonlit shadows) plus a sky-flying layer for Delibird, Mew, and Jirachi.
@@ -99,7 +102,7 @@ curl http://127.0.0.1:8080/api/health
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | *(unset)* | Gemini API key (local dev or Secret Manager); ignored when Vertex AI ADC is active |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model ID used for image identification |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | Gemini model ID used for image identification |
 | `GOOGLE_GENAI_USE_VERTEXAI` | `false` | Set `true` or `1` to use keyless Vertex AI ADC on Cloud Run |
 | `GOOGLE_CLOUD_PROJECT` (`GCLOUD_PROJECT`) | *(unset)* | GCP project ID for Vertex AI ADC and Cloud Logging trace correlation |
 | `GOOGLE_CLOUD_LOCATION` | `europe-west3` | GCP region for Vertex AI requests |
@@ -121,25 +124,25 @@ Browsers make zero third-party requests (fonts are bundled via `@fontsource/*`, 
 #### Pull and Run the Pre-Built Container
 
 ```bash
-# Pull the pinned v1.0.0 multi-arch release (linux/amd64 for Cloud Run, linux/arm64 for Apple Silicon)
-docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:1.0.0
+# Pull the pinned v1.1.0 multi-arch release (linux/amd64 for Cloud Run, linux/arm64 for Apple Silicon)
+docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.0
 
 # Run locally with a Gemini API key
 docker run --rm -p 8080:8080 \
   -e GEMINI_API_KEY="$GEMINI_API_KEY" \
-  ghcr.io/itchimonji/gdg-kids-pokemon-app:1.0.0
+  ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.0
 
 # Or pull the rolling latest tag or an immutable commit tag
 docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
 docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 ```
 
-> Note: The GHCR package is **Public** (no authentication required for `docker pull`). Release notes are available on the [v1.0.0 GitHub Release](https://github.com/Itchimonji/gdg-kids-pokemon-app/releases/tag/v1.0.0).
+> Note: The GHCR package is **Public** (no authentication required for `docker pull`). Release notes are available on the [v1.1.0 GitHub Release](https://github.com/Itchimonji/gdg-kids-pokemon-app/releases/tag/v1.1.0).
 
 - **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (markdown-only and `deployment/**` pushes are ignored via `paths-ignore`; PRs run tests, build, and Trivy scan without pushing).
 - **Tags:** `latest` (default branch), `main`, `sha-<commit>`, plus semver tags (`<major>.<minor>.<patch>` and `<major>.<minor>`) on `v*.*.*` releases.
 - **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens grouped weekly PRs for `npm` (`vite`, `react`, `fonts`), `docker` (keeping the pinned `node:26-alpine` digest fresh), `terraform` (`hashicorp/google`), and `github-actions` (`actions`).
-- **Deployment repos:** Pull by immutable `sha-` tag, release tag (`1.0.0`), or digest (or mirror to GCP Artifact Registry for private Cloud Run).
+- **Deployment repos:** Pull by immutable `sha-` tag, release tag (`1.1.0`), or digest (or mirror to GCP Artifact Registry for private Cloud Run).
 
 ## Deployment (`deployment/`)
 
@@ -149,7 +152,7 @@ Ready-to-use deployment templates live under [`deployment/`](deployment/README.m
   ```bash
   # Install published OCI chart from GHCR (or use ./deployment/helm/pokebuddy)
   helm upgrade --install pokebuddy oci://ghcr.io/itchimonji/gdg-kids-pokemon-app/charts/pokebuddy \
-    --version 0.1.0 \
+    --version 0.2.0 \
     --namespace pokebuddy --create-namespace \
     --set gemini.authMode=api-key \
     --set gemini.apiKey.existingSecret=pokebuddy-gemini
@@ -178,7 +181,7 @@ Ready-to-use deployment templates live under [`deployment/`](deployment/README.m
 - `src/hooks/usePokemonStore.ts`: `localStorage` store with synchronous `useRef` mirror and staggered evolution scheduler.
 - `src/utils/sound.ts`: Pure Web Audio SFX, 16-bar Pokémon-style Christmas chiptune loop, ranked EN/DE Web Speech TTS, and same-origin PokeAPI `.ogg` cry player with synth fallback.
 - `src/utils/christmas.ts`: Date-driven seasonal phase helper (`advent`, `tree`, `none`) and door unlock check.
-- `src/components/`: `FeedView`, `ScannerView`, `PokedexView`, `HolidayView`, `PokemonArtwork`, `TypeChip`, and inline SVG `Icons`.
+- `src/components/`: `FeedView`, `ScannerView`, `PokedexView`, `QuizView`, `HolidayView`, `PokemonArtwork`, `TypeChip`, and inline SVG `Icons`.
 
 ## Architecture Note
 

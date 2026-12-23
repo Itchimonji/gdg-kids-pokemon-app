@@ -17,6 +17,7 @@ import {
 import {
   CameraTabIcon,
   FeedTabIcon,
+  FlipCameraIcon,
   MagnifierIcon,
   PhotoUploadIcon,
   ResetLevelIcon,
@@ -30,6 +31,7 @@ import { TypeChip } from './TypeChip';
 
 interface ScannerViewProps {
   pokemonList: PokemonEntry[];
+  discoveredIds: number[];
   lang: Lang;
   soundEnabled: boolean;
   onDiscovered: (id: number) => void;
@@ -91,6 +93,7 @@ function resizeImageToBase64(source: HTMLVideoElement | HTMLImageElement): strin
 
 export function ScannerView({
   pokemonList,
+  discoveredIds,
   lang,
   soundEnabled,
   onDiscovered,
@@ -100,9 +103,13 @@ export function ScannerView({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const discoveredIdsRef = useRef<number[]>(discoveredIds);
+  discoveredIdsRef.current = discoveredIds;
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [capturedPreviewUrl, setCapturedPreviewUrl] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -116,7 +123,7 @@ export function ScannerView({
         if (active) setHealth(data);
       })
       .catch(() => {
-        if (active) setHealth({ ok: false, geminiConfigured: false, model: 'gemini-2.5-flash' });
+        if (active) setHealth({ ok: false, geminiConfigured: false, model: 'gemini-3.5-flash' });
       });
     return () => {
       active = false;
@@ -135,23 +142,32 @@ export function ScannerView({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    setCapturedPreviewUrl(null);
     setCameraActive(false);
   };
 
-  const startCamera = async () => {
+  const startCamera = async (requestedFacing?: 'environment' | 'user') => {
     playClickSound(soundEnabled);
     setCameraError(null);
     setScanError(null);
     setResult(null);
+    setCapturedPreviewUrl(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError(t.cameraDenied);
       return;
     }
 
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+
+    const targetFacing = requestedFacing ?? facingMode;
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: targetFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       streamRef.current = stream;
@@ -159,11 +175,17 @@ export function ScannerView({
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
+      setFacingMode(targetFacing);
       setCameraActive(true);
     } catch {
       setCameraError(t.cameraDenied);
       setCameraActive(false);
     }
+  };
+
+  const handleFlipCamera = () => {
+    const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
+    void startCamera(nextFacing);
   };
 
   const sendImageToGemini = async (imageBase64: string) => {
@@ -207,6 +229,7 @@ export function ScannerView({
       }
 
       if (payload.found) {
+        const isNewDiscovery = !discoveredIdsRef.current.includes(payload.pokemon.id);
         onDiscovered(payload.pokemon.id);
         playFoundSound(soundEnabled);
         const foundName = payload.form
@@ -217,10 +240,11 @@ export function ScannerView({
         window.setTimeout(() => {
           speakPokemonName(foundName, lang, soundEnabled);
         }, 350);
+        setResult({ ...payload, isNewDiscovery });
       } else {
         playMissSound(soundEnabled);
+        setResult(payload);
       }
-      setResult(payload);
     } catch (err) {
       playMissSound(soundEnabled);
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -239,6 +263,7 @@ export function ScannerView({
     if (!video || video.readyState < 2) return;
     try {
       const base64 = resizeImageToBase64(video);
+      setCapturedPreviewUrl(base64);
       await sendImageToGemini(base64);
     } catch {
       playMissSound(soundEnabled);
@@ -255,6 +280,7 @@ export function ScannerView({
       img.onload = () => {
         try {
           const base64 = resizeImageToBase64(img);
+          setCapturedPreviewUrl(base64);
           void sendImageToGemini(base64);
         } catch {
           playMissSound(soundEnabled);
@@ -271,6 +297,7 @@ export function ScannerView({
     setScanning(true);
     setScanError(null);
     setResult(null);
+    setCapturedPreviewUrl(null);
     playScanSound(soundEnabled);
 
     const pick = DEMO_PICKS[Math.floor(Math.random() * DEMO_PICKS.length)];
@@ -278,6 +305,7 @@ export function ScannerView({
 
     window.setTimeout(() => {
       if (pokemon) {
+        const isNewDiscovery = !discoveredIdsRef.current.includes(pokemon.id);
         onDiscovered(pokemon.id);
         playFoundSound(soundEnabled);
         const foundName = getPokemonDisplayName(pokemon, lang);
@@ -291,6 +319,7 @@ export function ScannerView({
           funFactEn: pick.funFactEn,
           funFactDe: pick.funFactDe,
           isDemo: true,
+          isNewDiscovery,
         });
       }
       setScanning(false);
@@ -327,9 +356,18 @@ export function ScannerView({
               ref={videoRef}
               playsInline
               muted
-              className={`camera-video ${cameraActive ? 'visible' : ''}`}
+              className={`camera-video ${cameraActive ? 'visible' : ''} ${
+                facingMode === 'user' ? 'mirrored' : ''
+              }`}
             />
-            {!cameraActive && (
+            {capturedPreviewUrl && (scanning || result) && (
+              <img
+                src={capturedPreviewUrl}
+                alt={t.capturedPreviewLabel}
+                className="camera-freeze-preview"
+              />
+            )}
+            {!cameraActive && !capturedPreviewUrl && (
               <div className="camera-placeholder">
                 <svg viewBox="0 0 64 64" width="68" height="68" fill="none" aria-hidden="true">
                   <rect x="8" y="16" width="48" height="34" rx="8" stroke="#64748b" strokeWidth="3.5" />
@@ -358,7 +396,11 @@ export function ScannerView({
 
           <div className="scanner-controls">
             {!cameraActive ? (
-              <button type="button" className="btn-primary icon-btn-inline" onClick={startCamera}>
+              <button
+                type="button"
+                className="btn-primary icon-btn-inline"
+                onClick={() => void startCamera()}
+              >
                 <CameraTabIcon className="btn-inline-icon" />
                 <span>{t.startCamera}</span>
               </button>
@@ -372,6 +414,17 @@ export function ScannerView({
                 >
                   <ShutterIcon className="btn-inline-icon" />
                   <span>{scanning ? t.scanningLabel : t.captureScan}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary icon-btn-inline"
+                  onClick={handleFlipCamera}
+                  disabled={scanning}
+                  title={t.flipCamera}
+                  aria-label={t.flipCamera}
+                >
+                  <FlipCameraIcon className="btn-inline-icon" />
+                  <span>{t.flipCamera}</span>
                 </button>
                 <button type="button" className="btn-secondary icon-btn-inline" onClick={stopCamera}>
                   <StopIcon className="btn-inline-icon" />
@@ -449,6 +502,12 @@ export function ScannerView({
 
             return (
               <div className="result-found">
+                {result.isNewDiscovery && (
+                  <div className="new-pokedex-badge" role="status" aria-live="polite">
+                    <SparkleIcon className="tiny-sparkle" />
+                    <span>{t.newInPokedexBadge}</span>
+                  </div>
+                )}
                 <div className="result-top-row">
                   <span className="found-label">{t.foundTitle}</span>
                   {result.isDemo ? (
@@ -554,6 +613,7 @@ export function ScannerView({
                     onClick={() => {
                       playClickSound(soundEnabled);
                       setResult(null);
+                      setCapturedPreviewUrl(null);
                     }}
                   >
                     <ResetLevelIcon className="btn-inline-icon" />
@@ -575,6 +635,7 @@ export function ScannerView({
                 onClick={() => {
                   playClickSound(soundEnabled);
                   setResult(null);
+                  setCapturedPreviewUrl(null);
                 }}
               >
                 <ResetLevelIcon className="btn-inline-icon" />

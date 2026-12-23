@@ -51,7 +51,11 @@ button {
   z-index: 1;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 20px 18px 48px;
+  padding: 20px 18px 64px;
+}
+
+.main-content {
+  padding-bottom: 96px;
 }
 
 .app-shell.advent-page-mode .brand-title {
@@ -274,13 +278,31 @@ button {
 /* Primary Navigation */
 .main-nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 20px;
 }
 
 .main-nav.has-holiday {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.main-nav.has-holiday .nav-btn {
+  padding: 9px 10px;
+  font-size: 0.96rem;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.main-nav.has-holiday .nav-icon-badge {
+  width: 34px;
+  height: 34px;
+}
+
+.main-nav.has-holiday .nav-tab-svg {
+  width: 24px;
+  height: 24px;
 }
 
 .nav-btn {
@@ -1544,6 +1566,7 @@ button {
 
 .scanner-corners .corner {
   position: absolute;
+  z-index: 3;
   width: 34px;
   height: 34px;
   border: 4px solid #38bdf8;
@@ -1557,6 +1580,7 @@ button {
 
 .scan-overlay {
   position: absolute;
+  z-index: 4;
   inset: 0;
   background: rgba(15, 23, 42, 0.42);
   display: flex;
@@ -1731,6 +1755,49 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  scroll-margin-top: 10px;
+}
+
+.pokedex-filters-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.showing-count-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.show-filters-pill {
+  border: 2px solid #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.show-filters-pill:hover {
+  background: #dbeafe;
+}
+
+.pokedex-view.keyboard-search-mode {
+  padding-bottom: calc(24px + var(--kb-inset, 0px));
+}
+
+.pokedex-view.keyboard-search-mode .pokedex-controls-card {
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+.pokedex-view.keyboard-search-mode .pokedex-filters-collapsible {
+  display: none;
 }
 
 .search-row {
@@ -1740,10 +1807,17 @@ button {
   align-items: center;
 }
 
-.pokedex-search {
+.search-input-wrap {
+  position: relative;
   flex: 1;
   min-width: 240px;
-  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+}
+
+.pokedex-search {
+  width: 100%;
+  padding: 12px 40px 12px 16px;
   border-radius: 999px;
   border: 2px solid var(--line);
   font-size: 1rem;
@@ -1753,6 +1827,70 @@ button {
 
 .pokedex-search:focus {
   border-color: var(--blue);
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-clear-btn:hover {
+  background: #cbd5e1;
+  color: #0f172a;
+}
+
+.clear-all-btn {
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  padding: 10px 14px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.06);
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.clear-all-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+.clear-all-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.voice-feedback-hint {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: #fef3c7;
+  border: 1.5px solid #f59e0b;
+  color: #78350f;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.load-more-sentinel {
+  width: 100%;
+  height: 8px;
 }
 
 .status-pills,
@@ -1895,7 +2033,9 @@ button {
 .modal-card {
   position: relative;
   width: 100%;
-  max-width: 380px;
+  max-width: 440px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--surface);
   border-radius: var(--radius-xl);
   padding: 26px 24px 24px;
@@ -3062,10 +3202,444 @@ button {
   display: block;
 }
 
+/* Poké Quiz */
+.nav-btn.quiz-tab.active {
+  background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+  border-color: #fde047;
+  color: #ffffff;
+}
+
+.quiz-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.quiz-header-card,
+.quiz-controls-bar,
+.quiz-stage-card,
+.quiz-choices-card {
+  background: var(--surface);
+  border: 2px solid #fde68a;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow);
+}
+
+.quiz-header-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 22px;
+}
+
+.quiz-header-copy {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.quiz-hero-icon {
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
+}
+
+.quiz-header-copy h2 {
+  margin: 0;
+  font-size: 1.55rem;
+}
+
+.quiz-header-copy p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.quiz-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiz-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  border: 2px solid;
+}
+
+.quiz-stat-pill strong {
+  font-family: 'Fredoka', ui-rounded, sans-serif;
+  font-size: 1.05rem;
+}
+
+.quiz-stat-pill.streak {
+  background: #fef9c3;
+  border-color: #eab308;
+  color: #713f12;
+}
+
+.quiz-stat-pill.best {
+  background: #ede9fe;
+  border-color: #8b5cf6;
+  color: #4c1d95;
+}
+
+.quiz-stat-pill.solved {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #14532d;
+}
+
+.quiz-stat-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.quiz-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.quiz-toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiz-pill-btn,
+.quiz-pool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-family: 'Fredoka', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  font-size: 0.96rem;
+  font-weight: 600;
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.08);
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.quiz-pill-btn:hover,
+.quiz-pool-btn:hover {
+  transform: translateY(-1px);
+  background: #f1f5f9;
+}
+
+.quiz-pill-btn.active {
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  border-color: #4c1d95;
+  color: #ffffff;
+}
+
+.quiz-pool-btn.active {
+  background: #dbeafe;
+  border-color: #2563eb;
+  color: #1e3a8a;
+}
+
+.quiz-pill-svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.quiz-pill-svg.type-icon {
+  color: #f97316;
+}
+
+.quiz-pill-btn.active .quiz-pill-svg.type-icon {
+  color: #fde047;
+}
+
+.quiz-main-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.quiz-stage-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.quiz-stage-card.is-solved {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.2), var(--shadow);
+}
+
+.quiz-question-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quiz-question-text {
+  margin: 0;
+  font-size: 1.32rem;
+  color: #0f172a;
+}
+
+.quiz-speak-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid #7dd3fc;
+  background: #e0f2fe;
+  color: #0c4a6e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.quiz-speak-icon-btn:hover:not(:disabled) {
+  background: #bae6fd;
+}
+
+.quiz-visual-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 270px;
+}
+
+.quiz-artwork-wrap {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(254, 249, 195, 0.7) 0%, rgba(224, 242, 254, 0.35) 68%, transparent 72%);
+}
+
+.quiz-artwork-wrap.shadow-burst {
+  background: radial-gradient(circle, #fde047 0%, #38bdf8 48%, #1e3a8a 74%, transparent 76%);
+}
+
+.quiz-artwork {
+  width: 195px;
+  height: 195px;
+  object-fit: contain;
+  transition: filter 0.35s ease, transform 0.35s ease;
+}
+
+.quiz-artwork.is-silhouette {
+  filter: brightness(0) drop-shadow(0 6px 12px rgba(15, 23, 42, 0.3));
+  user-select: none;
+  pointer-events: none;
+}
+
+.quiz-artwork.revealed {
+  filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.2));
+  animation: evo-pop 0.38s ease-out;
+}
+
+.quiz-target-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Fredoka', ui-rounded, sans-serif;
+  font-size: 1.25rem;
+  color: #0f172a;
+}
+
+.quiz-clue-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.quiz-result-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 2px solid;
+}
+
+.quiz-result-banner.success {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #14532d;
+}
+
+.quiz-result-banner.retry {
+  background: #fff7ed;
+  border-color: #fb923c;
+  color: #9a3412;
+  justify-content: center;
+}
+
+.quiz-result-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.04rem;
+}
+
+.quiz-result-icon {
+  width: 24px;
+  height: 24px;
+  color: #ca8a04;
+  flex-shrink: 0;
+}
+
+.quiz-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiz-choices-card {
+  padding: 20px;
+  display: flex;
+  align-items: stretch;
+}
+
+.quiz-choices-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.quiz-choice-wrap {
+  position: relative;
+  display: flex;
+}
+
+.quiz-name-btn,
+.quiz-type-btn {
+  width: 100%;
+  min-height: 112px;
+  border-radius: var(--radius-lg);
+  border: 3px solid #cbd5e1;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: 'Fredoka', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  font-weight: 700;
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.1);
+  transition: transform 0.12s ease, border-color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.quiz-name-btn {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.quiz-type-btn {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.55);
+  font-size: 1.25rem;
+  text-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
+}
+
+.quiz-type-btn-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.quiz-name-btn:hover:not(:disabled),
+.quiz-type-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.02);
+}
+
+.quiz-choice-dex {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #64748b;
+}
+
+.quiz-choice-name {
+  font-size: 1.18rem;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.quiz-choice-speak-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid #7dd3fc;
+  background: #e0f2fe;
+  color: #0c4a6e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quiz-choice-speak-btn:hover:not(:disabled) {
+  background: #bae6fd;
+}
+
+.quiz-name-btn.correct,
+.quiz-type-btn.correct {
+  border-color: #15803d;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.45), 0 4px 0 #15803d;
+}
+
+.quiz-name-btn.correct {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.quiz-name-btn.wrong,
+.quiz-type-btn.wrong {
+  opacity: 0.48;
+  border-color: #ef4444;
+  animation: door-shake 0.38s ease-in-out;
+}
+
+.quiz-name-btn.dimmed,
+.quiz-type-btn.dimmed {
+  opacity: 0.45;
+}
+
 /* Responsive */
 @media (max-width: 860px) {
   .main-nav.has-holiday {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .quiz-main-grid {
+    grid-template-columns: 1fr;
   }
 
   .advent-board {
@@ -3109,4 +3683,556 @@ button {
   .treats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* UX Polish: Buddy Undo Toast */
+.buddy-undo-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 4px 8px 4px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  border: 2px solid #f59e0b;
+  color: #78350f;
+  font-size: 0.82rem;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+}
+
+.buddy-undo-img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.buddy-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.buddy-undo-btn:hover {
+  background: #b45309;
+}
+
+/* UX Polish: Compact Treats Filter, Scroll, & Drag-and-Drop */
+.treats-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.treats-header-row .treats-heading {
+  margin: 0;
+}
+
+.treats-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 999px;
+}
+
+.treats-filter-pill {
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #475569;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.treats-filter-pill:hover {
+  color: #0f172a;
+}
+
+.treats-filter-pill.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.1);
+}
+
+.treats-grid-scroll {
+  max-height: 520px;
+  overflow-y: auto;
+  padding: 2px 4px 4px 2px;
+}
+
+.treat-btn[draggable='true'] {
+  cursor: grab;
+}
+
+.treat-btn.is-dragging {
+  opacity: 0.55;
+  transform: scale(0.95);
+  cursor: grabbing;
+}
+
+.pokemon-stage.drop-ready {
+  border-radius: var(--radius-xl);
+  outline: 3px dashed rgba(56, 189, 248, 0.7);
+  outline-offset: -4px;
+  background: radial-gradient(circle, rgba(224, 242, 254, 0.55) 0%, transparent 72%);
+  transition: background 0.15s ease, transform 0.15s ease, outline-color 0.15s ease;
+}
+
+.pokemon-stage.drop-active {
+  outline-color: #16a34a;
+  background: radial-gradient(circle, rgba(220, 252, 231, 0.8) 0%, transparent 75%);
+  transform: scale(1.03);
+}
+
+.drop-treat-banner {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+}
+
+/* UX Polish: Quiz Hint & Streak Reward */
+.quiz-hint-btn {
+  background: #fef9c3;
+  border-color: #eab308;
+  color: #713f12;
+}
+
+.quiz-hint-btn:hover:not(:disabled) {
+  background: #fef08a;
+}
+
+.quiz-hint-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+}
+
+.quiz-hint-label {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #475569;
+}
+
+.quiz-reward-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
+  border: 2px solid #ca8a04;
+  color: #713f12;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.quiz-reward-img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+/* UX Polish: Camera Mirror, Freeze Frame, & New Discovery Badge */
+.camera-video.mirrored {
+  transform: scaleX(-1);
+}
+
+.camera-freeze-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 2;
+}
+
+.new-pokedex-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 auto 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 100%);
+  border: 2px solid #ca8a04;
+  color: #713f12;
+  font-size: 0.88rem;
+  font-weight: 800;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.35);
+  animation: badge-pop 0.55s ease-out;
+}
+
+/* UX Polish: Pokédex Surprise Button & Evolution Chain */
+.surprise-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 2px solid #8b5cf6;
+  background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%);
+  color: #4c1d95;
+  padding: 10px 14px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  box-shadow: 0 3px 0 rgba(76, 29, 149, 0.14);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.surprise-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+.evo-chain-section {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.evo-chain-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.evo-stage-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.evo-stage-arrow {
+  font-weight: 800;
+  color: #64748b;
+  font-size: 1.1rem;
+}
+
+.evo-stage-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.evo-stage-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 8px;
+  min-width: 68px;
+  border-radius: var(--radius-md);
+  border: 2px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.evo-stage-btn:hover {
+  transform: translateY(-1px);
+  border-color: #38bdf8;
+}
+
+.evo-stage-btn.active {
+  background: #fef9c3;
+  border-color: #ca8a04;
+  color: #713f12;
+}
+
+.evo-stage-img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+/* UX Polish: Header Backup Button & Modal */
+.toggle-chip.backup-chip {
+  padding-inline: 11px;
+  background: #f8fafc;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.toggle-chip.backup-chip:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.backup-modal {
+  max-width: 410px;
+}
+
+.backup-modal-hero {
+  width: 48px;
+  height: 48px;
+  color: #0284c7;
+  margin-bottom: 6px;
+}
+
+.backup-subtitle {
+  margin: 6px 0 18px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.backup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.backup-status {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.backup-status.success {
+  background: #dcfce7;
+  color: #166534;
+  border: 1.5px solid #22c55e;
+}
+
+.backup-status.error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1.5px solid #ef4444;
+}
+
+@media (max-width: 860px) {
+  .treats-grid-scroll {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .global-snow-layer,
+  .advent-snow-dot,
+  .pulse-spinner,
+  .levelup-shine-rays,
+  .levelup-ring,
+  .artwork-skeleton {
+    animation: none !important;
+  }
+}
+
+/* Progressive artwork skeleton & fade-in */
+.artwork-progressive-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.artwork-skeleton {
+  position: absolute;
+  inset: 6px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: artwork-shimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes artwork-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.artwork-progressive-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.artwork-progressive-img.is-loaded {
+  opacity: 1;
+}
+
+/* Fallback Pokéball artwork & Error Boundary */
+.artwork-fallback-svg {
+  display: inline-block;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.error-boundary-card {
+  max-width: 480px;
+  margin: 36px auto;
+  padding: 32px 24px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.error-boundary-icon {
+  width: 56px;
+  height: 56px;
+}
+
+.error-boundary-card h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.error-boundary-card p {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* Buddy removal confirmation modal */
+.confirm-remove-modal {
+  max-width: 390px;
+}
+
+.confirm-remove-artwork {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  margin-bottom: 6px;
+}
+
+.confirm-remove-body {
+  margin: 8px 0 18px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.confirm-remove-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.confirm-remove-actions > button {
+  flex: 1;
+}
+
+.btn-danger {
+  border: 2px solid #991b1b;
+  border-radius: 999px;
+  padding: 12px 20px;
+  font-family: 'Fredoka', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #ffffff;
+  box-shadow: var(--shadow-btn);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.btn-danger:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.btn-danger:active {
+  transform: translateY(1px);
+}
+
+/* Poké-Quiz Read All Aloud button & live highlights */
+.quiz-read-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 2px solid #0284c7;
+  border-radius: 999px;
+  padding: 8px 15px;
+  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0c4a6e;
+  font-family: 'Fredoka', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 3px 0 rgba(2, 132, 199, 0.25);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.quiz-read-all-btn:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, #bae6fd 0%, #7dd3fc 100%);
+}
+
+.quiz-read-all-btn.is-reading {
+  border-color: #b91c1c;
+  background: linear-gradient(135deg, #fecaca 0%, #f87171 100%);
+  color: #7f1d1d;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.28), 0 3px 0 rgba(185, 28, 28, 0.28);
+}
+
+.quiz-question-text.is-reading {
+  background: #fef9c3;
+  padding: 2px 10px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px #facc15;
+}
+
+.quiz-name-btn.is-reading,
+.quiz-type-btn.is-reading {
+  border-color: #eab308;
+  box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.6), 0 5px 0 rgba(202, 138, 4, 0.45);
+  transform: translateY(-2px) scale(1.03);
 }

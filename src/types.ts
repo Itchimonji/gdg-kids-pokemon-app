@@ -1,5 +1,6 @@
 export type Lang = 'en' | 'de';
-export type Tab = 'feed' | 'scan' | 'pokedex' | 'holiday';
+export type Tab = 'feed' | 'scan' | 'pokedex' | 'quiz' | 'holiday';
+export type QuizMode = 'silhouette' | 'type';
 
 export type TreeOrnamentKind =
   | 'pokeball'
@@ -80,6 +81,7 @@ export interface ScanSuccessResult {
   funFactEn: string;
   funFactDe: string;
   isDemo: boolean;
+  isNewDiscovery?: boolean;
 }
 
 export interface ScanMissResult {

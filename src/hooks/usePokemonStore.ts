@@ -21,6 +21,8 @@ interface StoredState {
   treeLightsOn: boolean;
   treePlainResetDone: boolean;
   christmasMusicEnabled: boolean;
+  quizBestStreak: number;
+  quizTotalCorrect: number;
   lang: Lang;
   soundEnabled: boolean;
 }
@@ -48,6 +50,8 @@ const DEFAULT_STATE: StoredState = {
   treeLightsOn: true,
   treePlainResetDone: true,
   christmasMusicEnabled: true,
+  quizBestStreak: 0,
+  quizTotalCorrect: 0,
   lang: 'en',
   soundEnabled: true,
 };
@@ -76,87 +80,109 @@ function randomJitterMs(maxMs: number): number {
   return Math.floor(Math.random() * maxMs);
 }
 
+function parseStoredState(input: unknown): StoredState | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const parsed = input as Partial<StoredState>;
+  const hasKnownKey =
+    'activePokemonId' in parsed ||
+    'buddyIds' in parsed ||
+    'discoveredIds' in parsed ||
+    'careById' in parsed;
+  if (!hasKnownKey) return null;
+
+  const activePokemonId =
+    typeof parsed.activePokemonId === 'number' && parsed.activePokemonId >= 1
+      ? parsed.activePokemonId
+      : 25;
+  const activeFormId =
+    typeof parsed.activeFormId === 'number' && parsed.activeFormId >= 1
+      ? parsed.activeFormId
+      : null;
+  const activeShiny = Boolean(parsed.activeShiny);
+  const discoveredIds = Array.isArray(parsed.discoveredIds)
+    ? Array.from(new Set(parsed.discoveredIds.filter((n) => typeof n === 'number')))
+    : [25];
+  if (!discoveredIds.includes(activePokemonId)) {
+    discoveredIds.unshift(activePokemonId);
+  }
+
+  const buddyIds = Array.isArray(parsed.buddyIds)
+    ? Array.from(new Set(parsed.buddyIds.filter((n) => typeof n === 'number')))
+    : Array.from(new Set([...discoveredIds, ...STARTER_BUDDY_IDS]));
+  if (!buddyIds.includes(activePokemonId)) {
+    buddyIds.unshift(activePokemonId);
+  }
+
+  const evolutionSchedule: Record<number, number> = {};
+  if (parsed.evolutionSchedule && typeof parsed.evolutionSchedule === 'object') {
+    for (const [k, v] of Object.entries(parsed.evolutionSchedule)) {
+      const id = Number(k);
+      if (Number.isFinite(id) && typeof v === 'number' && Number.isFinite(v)) {
+        evolutionSchedule[id] = v;
+      }
+    }
+  }
+
+  const openedAdventDoors = Array.isArray(parsed.openedAdventDoors)
+    ? Array.from(
+        new Set(
+          parsed.openedAdventDoors.filter((n) => typeof n === 'number' && n >= 1 && n <= 24),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+
+  const treePlainResetDone = parsed.treePlainResetDone === true;
+  const treeOrnaments =
+    treePlainResetDone && Array.isArray(parsed.treeOrnaments)
+      ? parsed.treeOrnaments.filter(
+          (o): o is PlacedOrnament =>
+            typeof o === 'object' &&
+            o !== null &&
+            typeof o.id === 'string' &&
+            typeof o.kind === 'string' &&
+            typeof o.x === 'number' &&
+            typeof o.y === 'number',
+        )
+      : [];
+
+  const treeLightsOn = typeof parsed.treeLightsOn === 'boolean' ? parsed.treeLightsOn : true;
+  const christmasMusicEnabled =
+    typeof parsed.christmasMusicEnabled === 'boolean' ? parsed.christmasMusicEnabled : true;
+  const quizBestStreak =
+    typeof parsed.quizBestStreak === 'number' && parsed.quizBestStreak > 0
+      ? Math.floor(parsed.quizBestStreak)
+      : 0;
+  const quizTotalCorrect =
+    typeof parsed.quizTotalCorrect === 'number' && parsed.quizTotalCorrect > 0
+      ? Math.floor(parsed.quizTotalCorrect)
+      : 0;
+
+  return {
+    activePokemonId,
+    activeFormId,
+    activeShiny,
+    buddyIds,
+    discoveredIds,
+    evolutionSchedule,
+    careById: parsed.careById && typeof parsed.careById === 'object' ? parsed.careById : {},
+    openedAdventDoors,
+    treeOrnaments,
+    treeLightsOn,
+    treePlainResetDone: true,
+    christmasMusicEnabled,
+    quizBestStreak,
+    quizTotalCorrect,
+    lang: parsed.lang === 'de' ? 'de' : 'en',
+    soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+  };
+}
+
 function loadInitialState(): StoredState {
   if (typeof window === 'undefined') return DEFAULT_STATE;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw) as Partial<StoredState>;
-    const activePokemonId =
-      typeof parsed.activePokemonId === 'number' && parsed.activePokemonId >= 1
-        ? parsed.activePokemonId
-        : 25;
-    const activeFormId =
-      typeof parsed.activeFormId === 'number' && parsed.activeFormId >= 1
-        ? parsed.activeFormId
-        : null;
-    const activeShiny = Boolean(parsed.activeShiny);
-    const discoveredIds = Array.isArray(parsed.discoveredIds)
-      ? Array.from(new Set(parsed.discoveredIds.filter((n) => typeof n === 'number')))
-      : [25];
-    if (!discoveredIds.includes(activePokemonId)) {
-      discoveredIds.unshift(activePokemonId);
-    }
-
-    const buddyIds = Array.isArray(parsed.buddyIds)
-      ? Array.from(new Set(parsed.buddyIds.filter((n) => typeof n === 'number')))
-      : Array.from(new Set([...discoveredIds, ...STARTER_BUDDY_IDS]));
-    if (!buddyIds.includes(activePokemonId)) {
-      buddyIds.unshift(activePokemonId);
-    }
-
-    const evolutionSchedule: Record<number, number> = {};
-    if (parsed.evolutionSchedule && typeof parsed.evolutionSchedule === 'object') {
-      for (const [k, v] of Object.entries(parsed.evolutionSchedule)) {
-        const id = Number(k);
-        if (Number.isFinite(id) && typeof v === 'number' && Number.isFinite(v)) {
-          evolutionSchedule[id] = v;
-        }
-      }
-    }
-
-    const openedAdventDoors = Array.isArray(parsed.openedAdventDoors)
-      ? Array.from(
-          new Set(
-            parsed.openedAdventDoors.filter((n) => typeof n === 'number' && n >= 1 && n <= 24),
-          ),
-        ).sort((a, b) => a - b)
-      : [];
-
-    const treePlainResetDone = parsed.treePlainResetDone === true;
-    const treeOrnaments =
-      treePlainResetDone && Array.isArray(parsed.treeOrnaments)
-        ? parsed.treeOrnaments.filter(
-            (o): o is PlacedOrnament =>
-              typeof o === 'object' &&
-              o !== null &&
-              typeof o.id === 'string' &&
-              typeof o.kind === 'string' &&
-              typeof o.x === 'number' &&
-              typeof o.y === 'number',
-          )
-        : [];
-
-    const treeLightsOn = typeof parsed.treeLightsOn === 'boolean' ? parsed.treeLightsOn : true;
-    const christmasMusicEnabled =
-      typeof parsed.christmasMusicEnabled === 'boolean' ? parsed.christmasMusicEnabled : true;
-
-    return {
-      activePokemonId,
-      activeFormId,
-      activeShiny,
-      buddyIds,
-      discoveredIds,
-      evolutionSchedule,
-      careById: parsed.careById && typeof parsed.careById === 'object' ? parsed.careById : {},
-      openedAdventDoors,
-      treeOrnaments,
-      treeLightsOn,
-      treePlainResetDone: true,
-      christmasMusicEnabled,
-      lang: parsed.lang === 'de' ? 'de' : 'en',
-      soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
-    };
+    return parseStoredState(JSON.parse(raw)) ?? DEFAULT_STATE;
   } catch {
     return DEFAULT_STATE;
   }
@@ -211,6 +237,19 @@ export function usePokemonStore() {
         activeShiny: removingActive ? false : prev.activeShiny,
         buddyIds: nextBuddies,
         evolutionSchedule: nextSchedule,
+      };
+    });
+  }, []);
+
+  const restoreBuddy = useCallback((id: number, index?: number) => {
+    setState((prev) => {
+      if (prev.buddyIds.includes(id)) return prev;
+      const nextBuddies = [...prev.buddyIds];
+      const insertAt = Math.max(0, Math.min(index ?? 0, nextBuddies.length));
+      nextBuddies.splice(insertAt, 0, id);
+      return {
+        ...prev,
+        buddyIds: nextBuddies,
       };
     });
   }, []);
@@ -530,11 +569,71 @@ export function usePokemonStore() {
     }));
   }, []);
 
-  const setChristmasMusicEnabled = useCallback((enabled: boolean) => {
+  const recordQuizWin = useCallback((streak: number) => {
     setState((prev) => ({
       ...prev,
-      christmasMusicEnabled: enabled,
+      quizTotalCorrect: prev.quizTotalCorrect + 1,
+      quizBestStreak: Math.max(prev.quizBestStreak, streak),
     }));
+  }, []);
+
+  const grantQuizReward = useCallback(
+    (id: number, xpBonus = 100): { leveledUp: boolean; newLevel: number } => {
+      const snapshot = stateRef.current.careById[id] ?? DEFAULT_CARE;
+      const totalXp = snapshot.xp + xpBonus;
+      const levelsGained = Math.floor(totalXp / 100);
+      const newLevel = snapshot.level + levelsGained;
+
+      setState((prev) => {
+        const current = prev.careById[id] ?? { ...DEFAULT_CARE };
+        const nextTotalXp = current.xp + xpBonus;
+        const nextLevelsGained = Math.floor(nextTotalXp / 100);
+        return {
+          ...prev,
+          careById: {
+            ...prev.careById,
+            [id]: {
+              ...current,
+              happiness: Math.min(100, current.happiness + 15),
+              xp: nextTotalXp % 100,
+              level: current.level + nextLevelsGained,
+            },
+          },
+        };
+      });
+
+      return { leveledUp: levelsGained > 0, newLevel };
+    },
+    [],
+  );
+
+  const exportProgressJson = useCallback((): string => {
+    return JSON.stringify(
+      {
+        app: 'PokéBuddy',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        data: stateRef.current,
+      },
+      null,
+      2,
+    );
+  }, []);
+
+  const importProgressJson = useCallback((rawJson: string): boolean => {
+    try {
+      const parsed = JSON.parse(rawJson) as unknown;
+      const candidate =
+        parsed && typeof parsed === 'object' && 'data' in parsed
+          ? (parsed as { data: unknown }).data
+          : parsed;
+      const normalized = parseStoredState(candidate);
+      if (!normalized) return false;
+      setState(normalized);
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
 
   const setLang = useCallback((lang: Lang) => {
@@ -562,12 +661,15 @@ export function usePokemonStore() {
     treeOrnaments: state.treeOrnaments,
     treeLightsOn: state.treeLightsOn,
     christmasMusicEnabled: state.christmasMusicEnabled,
+    quizBestStreak: state.quizBestStreak,
+    quizTotalCorrect: state.quizTotalCorrect,
     lang: state.lang,
     soundEnabled: state.soundEnabled,
     totalFeeds,
     getCare,
     selectPokemon,
     removeBuddy,
+    restoreBuddy,
     setActiveForm,
     toggleActiveShiny,
     markDiscovered,
@@ -586,7 +688,10 @@ export function usePokemonStore() {
     autoDecorateTree,
     toggleTreeLights,
     toggleChristmasMusic,
-    setChristmasMusicEnabled,
+    recordQuizWin,
+    grantQuizReward,
+    exportProgressJson,
+    importProgressJson,
     setLang,
     toggleSound,
   };

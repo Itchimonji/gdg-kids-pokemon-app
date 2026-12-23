@@ -16,9 +16,9 @@ variable "service_name" {
 }
 
 variable "image_tag" {
-  description = "Tag to pull from GHCR (use an immutable release tag like 1.0.0 or sha-<commit>)."
+  description = "Tag to pull from GHCR (use an immutable release tag like 1.1.0 or sha-<commit>)."
   type        = string
-  default     = "1.0.0"
+  default     = "1.1.0"
 }
 
 variable "ghcr_repository" {
@@ -117,7 +117,7 @@ variable "gemini_auth_mode" {
 variable "gemini_model" {
   description = "Gemini model ID used by /api/identify-pokemon."
   type        = string
-  default     = "gemini-2.5-flash"
+  default     = "gemini-3.5-flash"
 }
 
 variable "vertex_location" {
@@ -188,7 +188,7 @@ variable "memory" {
 variable "max_concurrency" {
   description = "Maximum concurrent requests per container instance."
   type        = number
-  default     = 60
+  default     = 80
 }
 
 variable "timeout" {

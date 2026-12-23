@@ -1,6 +1,6 @@
 # PokéBuddy Deployment Options
 
-Two ready-to-use deployment templates for running the pre-built multi-arch container image `ghcr.io/itchimonji/gdg-kids-pokemon-app:1.0.0` (`linux/amd64` + `linux/arm64`).
+Two ready-to-use deployment templates for running the pre-built multi-arch container image `ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.0` (`linux/amd64` + `linux/arm64`).
 
 ## Shared Container Contract
 
@@ -21,7 +21,7 @@ kubectl create secret generic pokebuddy-gemini --from-literal=GEMINI_API_KEY="$G
 
 # Install from the published GHCR OCI chart artifact
 helm upgrade --install pokebuddy oci://ghcr.io/itchimonji/gdg-kids-pokemon-app/charts/pokebuddy \
-  --version 0.1.0 \
+  --version 0.2.0 \
   --namespace pokebuddy --create-namespace \
   --set gemini.authMode=api-key \
   --set gemini.apiKey.existingSecret=pokebuddy-gemini

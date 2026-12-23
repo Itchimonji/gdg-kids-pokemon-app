@@ -2,7 +2,7 @@
 # Connects via your personal Google account using `gcloud run services proxy`.
 project_id = "your-personal-gcp-project-id"
 region     = "europe-west3"
-image_tag  = "1.0.0"
+image_tag  = "1.1.0"
 
 access_mode            = "personal"
 allow_deployer_invoker = true

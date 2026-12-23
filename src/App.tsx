@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import rawPokemonData from './data/pokemon.json';
 import { TRANSLATIONS } from './data/i18n';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedView } from './components/FeedView';
 import { HolidayView } from './components/HolidayView';
 import {
   AdventTabIcon,
   CameraTabIcon,
   ChristmasTreeTabIcon,
+  DownloadIcon,
   FeedTabIcon,
   FlagDeIcon,
   FlagEnIcon,
@@ -14,9 +16,13 @@ import {
   MusicNoteIcon,
   PokeballIcon,
   PokedexTabIcon,
+  QuizTabIcon,
+  SaveBackupIcon,
   SpeakerIcon,
+  UploadIcon,
 } from './components/Icons';
 import { PokedexView } from './components/PokedexView';
+import { QuizView } from './components/QuizView';
 import { ScannerView } from './components/ScannerView';
 import { usePokemonStore } from './hooks/usePokemonStore';
 import type { EvolutionEvent, Lang, PokemonEntry, Tab } from './types';
@@ -24,7 +30,9 @@ import { getChristmasPhase } from './utils/christmas';
 import {
   playClickSound,
   playEvolutionSound,
+  playFoundSound,
   playLanguageSound,
+  playMissSound,
   playPokemonCry,
   playSelectSound,
   playSoundOnChime,
@@ -39,6 +47,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<Tab>('feed');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [recentEvolution, setRecentEvolution] = useState<EvolutionEvent | null>(null);
+  const [showBackupModal, setShowBackupModal] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
   const evoBannerTimerRef = useRef<number | null>(null);
   const store = usePokemonStore();
   const t = TRANSLATIONS[store.lang];
@@ -50,7 +61,7 @@ export function App() {
   }, [store.lang, t.pageTitle]);
 
   useEffect(() => {
-    if (store.soundEnabled && store.christmasMusicEnabled) {
+    if (store.christmasMusicEnabled) {
       startChristmasMusic();
     } else {
       stopChristmasMusic();
@@ -58,7 +69,7 @@ export function App() {
     return () => {
       stopChristmasMusic();
     };
-  }, [store.soundEnabled, store.christmasMusicEnabled]);
+  }, [store.christmasMusicEnabled]);
 
   useEffect(() => {
     store.ensureEvolutionSchedules(POKEMON_LIST);
@@ -146,18 +157,57 @@ export function App() {
     }
   };
 
-  const handleToggleMusic = () => {
+  const handleEnableSound = () => {
     if (!store.soundEnabled) {
       store.toggleSound();
-      store.setChristmasMusicEnabled(true);
       playSoundOnChime();
-      return;
     }
+  };
+
+  const handleExportBackup = () => {
+    const payload = store.exportProgressJson();
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `pokebuddy-backup-${dateStamp}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    playFoundSound(store.soundEnabled);
+    setBackupStatus({ kind: 'success', text: t.backupExportedMsg });
+  };
+
+  const handleImportBackupFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const ok = store.importProgressJson(String(reader.result ?? ''));
+      if (ok) {
+        playFoundSound(store.soundEnabled);
+        setBackupStatus({ kind: 'success', text: t.backupImportedMsg });
+      } else {
+        playMissSound(store.soundEnabled);
+        setBackupStatus({ kind: 'error', text: t.backupInvalidMsg });
+      }
+    };
+    reader.onerror = () => {
+      playMissSound(store.soundEnabled);
+      setBackupStatus({ kind: 'error', text: t.backupInvalidMsg });
+    };
+    reader.readAsText(file);
+  };
+
+  const handleToggleMusic = () => {
     playClickSound(store.soundEnabled);
     store.toggleChristmasMusic();
   };
 
-  const isMusicPlaying = store.soundEnabled && store.christmasMusicEnabled;
+  const isMusicPlaying = store.christmasMusicEnabled;
   const isAdventPage = activeTab === 'holiday' && christmasPhase === 'advent';
 
   return (
@@ -235,6 +285,20 @@ export function App() {
             <SpeakerIcon muted={!store.soundEnabled} className="inline-icon" />
             <span>{store.soundEnabled ? t.soundOn : t.soundOff}</span>
           </button>
+
+          <button
+            type="button"
+            className="toggle-chip backup-chip"
+            onClick={() => {
+              playClickSound(store.soundEnabled);
+              setBackupStatus(null);
+              setShowBackupModal(true);
+            }}
+            aria-label={t.backupTitle}
+            title={t.backupTitle}
+          >
+            <SaveBackupIcon className="inline-icon" />
+          </button>
         </div>
       </header>
 
@@ -274,6 +338,16 @@ export function App() {
             {t.tabPokedex} ({POKEMON_LIST.length})
           </span>
         </button>
+        <button
+          type="button"
+          className={`nav-btn quiz-tab ${activeTab === 'quiz' ? 'active' : ''}`}
+          onClick={() => handleTabChange('quiz')}
+        >
+          <span className="nav-icon-badge" aria-hidden="true">
+            <QuizTabIcon className="nav-tab-svg" />
+          </span>
+          <span>{t.tabQuiz}</span>
+        </button>
         {christmasPhase !== 'none' && (
           <button
             type="button"
@@ -295,6 +369,12 @@ export function App() {
       </nav>
 
       <main className="main-content">
+        <ErrorBoundary
+          resetKey={activeTab}
+          title={t.errorBoundaryTitle}
+          body={t.errorBoundaryBody}
+          retryLabel={t.errorBoundaryRetry}
+        >
         {activeTab === 'feed' && (
           <FeedView
             pokemonList={POKEMON_LIST}
@@ -312,6 +392,7 @@ export function App() {
             soundEnabled={store.soundEnabled}
             onSelectPokemon={store.selectPokemon}
             onRemoveBuddy={store.removeBuddy}
+            onRestoreBuddy={store.restoreBuddy}
             onSelectForm={store.setActiveForm}
             onToggleShiny={store.toggleActiveShiny}
             onFeedPokemon={store.feedPokemon}
@@ -325,6 +406,7 @@ export function App() {
         {activeTab === 'scan' && (
           <ScannerView
             pokemonList={POKEMON_LIST}
+            discoveredIds={store.discoveredIds}
             lang={store.lang}
             soundEnabled={store.soundEnabled}
             onDiscovered={store.markDiscovered}
@@ -341,6 +423,24 @@ export function App() {
             lang={store.lang}
             soundEnabled={store.soundEnabled}
             onFeedPokemon={handleJumpToFeed}
+          />
+        )}
+
+        {activeTab === 'quiz' && (
+          <QuizView
+            pokemonList={POKEMON_LIST}
+            activeBuddy={activePokemon}
+            buddyIds={store.buddyIds}
+            discoveredIds={store.discoveredIds}
+            quizBestStreak={store.quizBestStreak}
+            quizTotalCorrect={store.quizTotalCorrect}
+            lang={store.lang}
+            soundEnabled={store.soundEnabled}
+            onEnableSound={handleEnableSound}
+            onDiscovered={store.markDiscovered}
+            onQuizWin={store.recordQuizWin}
+            onQuizStreakReward={() => store.grantQuizReward(activePokemon.id, 100)}
+            onFeedPokemon={(id) => handleJumpToFeed(id)}
           />
         )}
 
@@ -362,7 +462,72 @@ export function App() {
             onGoToFeed={() => handleTabChange('feed')}
           />
         )}
+        </ErrorBoundary>
       </main>
+
+      {showBackupModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.backupTitle}
+          onClick={() => setShowBackupModal(false)}
+        >
+          <div
+            className="modal-card backup-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setShowBackupModal(false)}
+              aria-label={t.closeLabel}
+            >
+              ×
+            </button>
+            <SaveBackupIcon className="backup-modal-hero" />
+            <h3 className="modal-name">{t.backupTitle}</h3>
+            <p className="backup-subtitle">{t.backupSubtitle}</p>
+            <div className="backup-actions">
+              <button
+                type="button"
+                className="btn-primary icon-btn-inline"
+                onClick={handleExportBackup}
+              >
+                <DownloadIcon className="btn-inline-icon" />
+                <span>{t.exportBackupBtn}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary icon-btn-inline"
+                onClick={() => {
+                  playClickSound(store.soundEnabled);
+                  backupInputRef.current?.click();
+                }}
+              >
+                <UploadIcon className="btn-inline-icon" />
+                <span>{t.importBackupBtn}</span>
+              </button>
+              <input
+                ref={backupInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden-input"
+                onChange={handleImportBackupFile}
+              />
+            </div>
+            {backupStatus && (
+              <p
+                className={`backup-status ${backupStatus.kind}`}
+                role="status"
+                aria-live="polite"
+              >
+                {backupStatus.text}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -143,7 +143,7 @@ describe('createGeminiApiHandler', () => {
           ok: true,
           geminiConfigured: false,
           authMode: 'none',
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.5-flash',
         });
 
         const headRes = await sendRequest(server, { method: 'HEAD', path: '/api/health' });
@@ -440,6 +440,169 @@ describe('createAssetProxyHandler', () => {
 
         const timeout = await sendRequest(server, { path: '/api/assets/sprite/artwork/1.png' });
         assert.equal(timeout.status, 504);
+      },
+    );
+  });
+
+  it('deduplicates concurrent in-flight requests for the same asset', async () => {
+    let calls = 0;
+    const mockFetch: typeof fetch = async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return new Response(Buffer.from('shared-png-bytes'), { status: 200 });
+    };
+
+    const proxy = createAssetProxyHandler({ fetchImpl: mockFetch });
+    await withServer(
+      async (req, res) => {
+        await proxy(req, res);
+      },
+      async (server) => {
+        const results = await Promise.all(
+          Array.from({ length: 8 }, () =>
+            sendRequest(server, { path: '/api/assets/sprite/artwork/1.png' }),
+          ),
+        );
+        assert.equal(calls, 1);
+        for (const res of results) {
+          assert.equal(res.status, 200);
+          assert.equal(res.body.toString('utf8'), 'shared-png-bytes');
+        }
+      },
+    );
+  });
+
+  it('limits concurrent upstream fetches to maxConcurrentFetches', async () => {
+    let inFlightCount = 0;
+    let maxObserved = 0;
+    const mockFetch: typeof fetch = async () => {
+      inFlightCount += 1;
+      maxObserved = Math.max(maxObserved, inFlightCount);
+      await new Promise((resolve) => setTimeout(resolve, 35));
+      inFlightCount -= 1;
+      return new Response(Buffer.from('ok'), { status: 200 });
+    };
+
+    const proxy = createAssetProxyHandler({
+      fetchImpl: mockFetch,
+      maxConcurrentFetches: 3,
+    });
+    await withServer(
+      async (req, res) => {
+        await proxy(req, res);
+      },
+      async (server) => {
+        const results = await Promise.all(
+          Array.from({ length: 12 }, (_, idx) =>
+            sendRequest(server, { path: `/api/assets/sprite/artwork/${idx + 1}.png` }),
+          ),
+        );
+        assert.ok(maxObserved <= 3, `Expected max concurrency <= 3, got ${maxObserved}`);
+        assert.ok(results.every((r) => r.status === 200));
+      },
+    );
+  });
+
+  it('caches 404 responses negatively without re-hitting upstream', async () => {
+    let calls = 0;
+    const mockFetch: typeof fetch = async () => {
+      calls += 1;
+      return new Response('missing', { status: 404 });
+    };
+
+    const proxy = createAssetProxyHandler({
+      fetchImpl: mockFetch,
+      negativeCacheTtlMs: 60_000,
+    });
+    await withServer(
+      async (req, res) => {
+        await proxy(req, res);
+      },
+      async (server) => {
+        const first = await sendRequest(server, { path: '/api/assets/sprite/artwork-shiny/1025.png' });
+        const second = await sendRequest(server, { path: '/api/assets/sprite/artwork-shiny/1025.png' });
+        assert.equal(first.status, 404);
+        assert.equal(second.status, 404);
+        assert.equal(calls, 1);
+      },
+    );
+  });
+
+  it('falls back to jsDelivr mirror when primary returns 503', async () => {
+    const requestedUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.startsWith('https://raw.githubusercontent.com/')) {
+        return new Response('unavailable', { status: 503 });
+      }
+      return new Response(Buffer.from('mirror-png-bytes'), { status: 200 });
+    };
+
+    const proxy = createAssetProxyHandler({ fetchImpl: mockFetch });
+    await withServer(
+      async (req, res) => {
+        await proxy(req, res);
+      },
+      async (server) => {
+        const res = await sendRequest(server, { path: '/api/assets/sprite/artwork/25.png' });
+        assert.equal(res.status, 200);
+        assert.equal(res.body.toString('utf8'), 'mirror-png-bytes');
+        assert.equal(requestedUrls.length, 2);
+        assert.ok(requestedUrls[1].startsWith('https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/'));
+      },
+    );
+  });
+
+  it('rejects oversized upstream assets with 502', async () => {
+    const mockFetch: typeof fetch = async () =>
+      new Response(Buffer.alloc(200, 1), {
+        status: 200,
+        headers: { 'content-length': '200' },
+      });
+
+    const proxy = createAssetProxyHandler({
+      fetchImpl: mockFetch,
+      maxSingleEntryBytes: 64,
+    });
+    await withServer(
+      async (req, res) => {
+        await proxy(req, res);
+      },
+      async (server) => {
+        const res = await sendRequest(server, { path: '/api/assets/sprite/artwork/6.png' });
+        assert.equal(res.status, 502);
+        assert.equal(JSON.parse(res.body.toString('utf8')).error, 'ASSET_TOO_LARGE');
+      },
+    );
+  });
+
+  it('serves ETag and responds 304 Not Modified on matching If-None-Match', async () => {
+    let calls = 0;
+    const mockFetch: typeof fetch = async () => {
+      calls += 1;
+      return new Response(Buffer.from('etag-png-bytes'), { status: 200 });
+    };
+
+    const proxy = createAssetProxyHandler({ fetchImpl: mockFetch });
+    await withServer(
+      async (req, res) => {
+        await proxy(req, res);
+      },
+      async (server) => {
+        const first = await sendRequest(server, { path: '/api/assets/sprite/artwork/7.png' });
+        assert.equal(first.status, 200);
+        const etag = String(first.headers.etag ?? '');
+        assert.ok(etag.length > 0, 'Expected ETag header on 200 response');
+
+        const second = await sendRequest(server, {
+          path: '/api/assets/sprite/artwork/7.png',
+          headers: { 'If-None-Match': etag },
+        });
+        assert.equal(second.status, 304);
+        assert.equal(second.headers.etag, etag);
+        assert.equal(second.body.byteLength, 0);
+        assert.equal(calls, 1);
       },
     );
   });

@@ -8,6 +8,7 @@ export interface Translations {
   tabFeed: string;
   tabScan: string;
   tabPokedex: string;
+  tabQuiz: string;
   tabAdvent: string;
   tabTree: string;
   soundOn: string;
@@ -16,6 +17,16 @@ export interface Translations {
   // Feed View
   buddyStripTitle: string;
   removeBuddyLabel: (name: string) => string;
+  confirmRemoveBuddyTitle: (name: string) => string;
+  confirmRemoveBuddyBody: string;
+  cancelBtn: string;
+  confirmRemoveBtn: string;
+  removedBuddyToast: (name: string) => string;
+  undoBtn: string;
+  treatsFilterAll: string;
+  treatsFilterStandard: string;
+  treatsFilterAdvent: string;
+  dropTreatHint: string;
   showAllBuddies: (count: number) => string;
   showRecentBuddies: string;
   evolvedBannerTitle: string;
@@ -101,6 +112,11 @@ export interface Translations {
   voiceSearchLabel: string;
   voiceListening: string;
   voiceNotSupported: string;
+  voiceNoSpeechHint: string;
+  voiceDeniedHint: string;
+  clearSearchLabel: string;
+  clearAllBtn: string;
+  showFiltersBtn: string;
   allTypesLabel: string;
   tapToHear: string;
   // Holiday View
@@ -123,6 +139,45 @@ export interface Translations {
   trashBinLabel: string;
   musicOn: string;
   musicOff: string;
+  // Quiz View
+  quizTitle: string;
+  quizSubtitle: string;
+  quizModeSilhouette: string;
+  quizModeType: string;
+  quizPoolClassic: string;
+  quizPoolAll: string;
+  quizStreakLabel: string;
+  quizBestLabel: string;
+  quizScoreLabel: string;
+  quizQuestionSilhouette: string;
+  quizQuestionType: string;
+  quizCorrectBanner: (name: string) => string;
+  quizTryAgainHint: string;
+  quizNextBtn: string;
+  quizReadAllBtn: string;
+  quizStopReadingBtn: string;
+  quizHintBtn: string;
+  quizHintRevealed: string;
+  quizStreakRewardBanner: (buddyName: string, level: number) => string;
+  // Scanner extras
+  flipCamera: string;
+  newInPokedexBadge: string;
+  capturedPreviewLabel: string;
+  // Pokédex extras
+  surpriseBtn: string;
+  evolutionChainLabel: string;
+  // Backup modal
+  backupTitle: string;
+  backupSubtitle: string;
+  exportBackupBtn: string;
+  importBackupBtn: string;
+  backupExportedMsg: string;
+  backupImportedMsg: string;
+  backupInvalidMsg: string;
+  // Error boundary
+  errorBoundaryTitle: string;
+  errorBoundaryBody: string;
+  errorBoundaryRetry: string;
 }
 
 export const TRANSLATIONS: Record<Lang, Translations> = {
@@ -134,6 +189,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     tabFeed: 'Feed',
     tabScan: 'Webcam Scan',
     tabPokedex: 'Pokédex',
+    tabQuiz: 'Poké Quiz',
     tabAdvent: 'Advent Calendar',
     tabTree: 'Christmas Tree',
     soundOn: 'Sound On',
@@ -141,6 +197,16 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     speakName: 'Say Name',
     buddyStripTitle: 'Your Buddies',
     removeBuddyLabel: (name) => `Remove ${name} from Your Buddies`,
+    confirmRemoveBuddyTitle: (name) => `Remove ${name}?`,
+    confirmRemoveBuddyBody: 'Their level and Pokédex progress stay safe.',
+    cancelBtn: 'Cancel',
+    confirmRemoveBtn: 'Remove',
+    removedBuddyToast: (name) => `Removed ${name}`,
+    undoBtn: 'Undo',
+    treatsFilterAll: 'All',
+    treatsFilterStandard: 'Classic',
+    treatsFilterAdvent: 'Advent',
+    dropTreatHint: 'Drop treat here to feed!',
     showAllBuddies: (count) => `Show all (${count})`,
     showRecentBuddies: 'Show recent',
     evolvedBannerTitle: 'Evolution!',
@@ -209,7 +275,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     scanQuotaError: 'Gemini rate limit or free quota reached (429). Wait a moment and try again.',
     scanAuthError: 'Gemini rejected the API key (401/403). Check GEMINI_API_KEY in .env.',
     scanModelError:
-      'Gemini model not found (404). Check GEMINI_MODEL in .env (default: gemini-2.5-flash).',
+      'Gemini model not found (404). Check GEMINI_MODEL in .env (default: gemini-3.5-flash).',
     scanCaptureError: 'Could not capture a frame from the webcam.',
     scanFileError: 'Could not read that image file.',
     pokedexTitle: 'Complete Pokédex',
@@ -238,6 +304,11 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     voiceSearchLabel: 'Voice Search',
     voiceListening: 'Listening...',
     voiceNotSupported: 'Voice search unavailable in this browser',
+    voiceNoSpeechHint: 'Didn’t hear anything — tap the mic and say a Pokémon name!',
+    voiceDeniedHint: 'Microphone permission was blocked in the browser.',
+    clearSearchLabel: 'Clear search',
+    clearAllBtn: 'Clear all',
+    showFiltersBtn: 'Show filters',
     allTypesLabel: 'All types',
     tapToHear: 'Tap to hear',
     adventTitle: 'Pokémon Advent Calendar',
@@ -259,6 +330,40 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     trashBinLabel: 'Drop to remove',
     musicOn: 'Music On',
     musicOff: 'Music Off',
+    quizTitle: 'Poké Quiz',
+    quizSubtitle: 'Guess the Pokémon by shadow or type!',
+    quizModeSilhouette: 'Shadow',
+    quizModeType: 'Type',
+    quizPoolClassic: 'Favorites',
+    quizPoolAll: 'All 1,025',
+    quizStreakLabel: 'Streak',
+    quizBestLabel: 'Best',
+    quizScoreLabel: 'Solved',
+    quizQuestionSilhouette: 'Who’s that Pokémon?',
+    quizQuestionType: 'Which type is this Pokémon?',
+    quizCorrectBanner: (name) => `Awesome! It’s ${name}!`,
+    quizTryAgainHint: 'Almost! Try another one!',
+    quizNextBtn: 'Next',
+    quizReadAllBtn: 'Read All',
+    quizStopReadingBtn: 'Stop',
+    quizHintBtn: 'Hint',
+    quizHintRevealed: 'Type clue:',
+    quizStreakRewardBanner: (buddyName, level) => `5-Streak Bonus! ${buddyName} reached Level ${level}!`,
+    flipCamera: 'Flip Camera',
+    newInPokedexBadge: 'New in Pokédex!',
+    capturedPreviewLabel: 'Captured photo',
+    surpriseBtn: 'Surprise',
+    evolutionChainLabel: 'Evolutions',
+    backupTitle: 'Progress Backup',
+    backupSubtitle: 'Save your Pokémon progress to a file or restore an earlier backup.',
+    exportBackupBtn: 'Download Backup',
+    importBackupBtn: 'Restore Backup',
+    backupExportedMsg: 'Backup downloaded!',
+    backupImportedMsg: 'Progress restored!',
+    backupInvalidMsg: 'Could not read backup file. Please pick a PokéBuddy JSON file.',
+    errorBoundaryTitle: 'Oops! Something went wrong.',
+    errorBoundaryBody: 'No worries — your Pokémon are safe! Tap below to try again.',
+    errorBoundaryRetry: 'Try Again',
   },
   de: {
     appName: 'PokéBuddy',
@@ -268,6 +373,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     tabFeed: 'Füttern',
     tabScan: 'Kamera-Scan',
     tabPokedex: 'Pokédex',
+    tabQuiz: 'Poké-Quiz',
     tabAdvent: 'Adventskalender',
     tabTree: 'Weihnachtsbaum',
     soundOn: 'Ton an',
@@ -275,6 +381,16 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     speakName: 'Vorlesen',
     buddyStripTitle: 'Deine Freunde',
     removeBuddyLabel: (name) => `${name} aus Deine Freunde entfernen`,
+    confirmRemoveBuddyTitle: (name) => `${name} entfernen?`,
+    confirmRemoveBuddyBody: 'Level und Pokédex-Fortschritt bleiben gespeichert.',
+    cancelBtn: 'Abbrechen',
+    confirmRemoveBtn: 'Entfernen',
+    removedBuddyToast: (name) => `${name} entfernt`,
+    undoBtn: 'Rückgängig',
+    treatsFilterAll: 'Alle',
+    treatsFilterStandard: 'Standard',
+    treatsFilterAdvent: 'Advent',
+    dropTreatHint: 'Futter hier fallen lassen!',
     showAllBuddies: (count) => `Alle anzeigen (${count})`,
     showRecentBuddies: 'Nur neueste',
     evolvedBannerTitle: 'Entwicklung!',
@@ -343,7 +459,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     scanQuotaError: 'Gemini-Limit erreicht (429). Warte kurz und versuche es gleich noch einmal.',
     scanAuthError: 'Gemini hat den API-Key abgelehnt (401/403). Prüfe GEMINI_API_KEY in .env.',
     scanModelError:
-      'Gemini-Modell nicht gefunden (404). Prüfe GEMINI_MODEL in .env (Standard: gemini-2.5-flash).',
+      'Gemini-Modell nicht gefunden (404). Prüfe GEMINI_MODEL in .env (Standard: gemini-3.5-flash).',
     scanCaptureError: 'Aus der Kamera konnte kein Bild aufgenommen werden.',
     scanFileError: 'Diese Bilddatei konnte nicht gelesen werden.',
     pokedexTitle: 'Kompletter Pokédex',
@@ -372,6 +488,11 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     voiceSearchLabel: 'Sprachsuche',
     voiceListening: 'Höre zu...',
     voiceNotSupported: 'Sprachsuche in diesem Browser nicht verfügbar',
+    voiceNoSpeechHint: 'Nichts gehört — tippe aufs Mikrofon und sag einen Pokémon-Namen!',
+    voiceDeniedHint: 'Mikrofon-Zugriff wurde im Browser blockiert.',
+    clearSearchLabel: 'Suche leeren',
+    clearAllBtn: 'Alles löschen',
+    showFiltersBtn: 'Filter anzeigen',
     allTypesLabel: 'Alle Typen',
     tapToHear: 'Tippen zum Anhören',
     adventTitle: 'Pokémon-Adventskalender',
@@ -393,5 +514,39 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     trashBinLabel: 'Wegwerfen',
     musicOn: 'Musik an',
     musicOff: 'Musik aus',
+    quizTitle: 'Poké-Quiz',
+    quizSubtitle: 'Errate das Pokémon an Schatten oder Typ!',
+    quizModeSilhouette: 'Schatten',
+    quizModeType: 'Typ',
+    quizPoolClassic: 'Bekannte',
+    quizPoolAll: 'Alle 1.025',
+    quizStreakLabel: 'Serie',
+    quizBestLabel: 'Rekord',
+    quizScoreLabel: 'Gelöst',
+    quizQuestionSilhouette: 'Welches Pokémon ist das?',
+    quizQuestionType: 'Welchen Typ hat dieses Pokémon?',
+    quizCorrectBanner: (name) => `Super! Das ist ${name}!`,
+    quizTryAgainHint: 'Fast! Versuch ein anderes!',
+    quizNextBtn: 'Weiter',
+    quizReadAllBtn: 'Alles vorlesen',
+    quizStopReadingBtn: 'Stopp',
+    quizHintBtn: 'Tipp',
+    quizHintRevealed: 'Typ-Tipp:',
+    quizStreakRewardBanner: (buddyName, level) => `5er-Serie! ${buddyName} ist jetzt Level ${level}!`,
+    flipCamera: 'Kamera drehen',
+    newInPokedexBadge: 'Neu im Pokédex!',
+    capturedPreviewLabel: 'Aufgenommenes Foto',
+    surpriseBtn: 'Zufall',
+    evolutionChainLabel: 'Entwicklungen',
+    backupTitle: 'Fortschritt sichern',
+    backupSubtitle: 'Speichere deinen Pokémon-Fortschritt als Datei oder lade eine Sicherung.',
+    exportBackupBtn: 'Sicherung speichern',
+    importBackupBtn: 'Sicherung laden',
+    backupExportedMsg: 'Sicherung heruntergeladen!',
+    backupImportedMsg: 'Fortschritt wiederhergestellt!',
+    backupInvalidMsg: 'Datei ungültig. Bitte wähle eine PokéBuddy-Sicherungsdatei.',
+    errorBoundaryTitle: 'Hoppla! Etwas ist schiefgelaufen.',
+    errorBoundaryBody: 'Keine Sorge — deine Pokémon sind sicher! Tippe unten zum Neu laden.',
+    errorBoundaryRetry: 'Nochmal versuchen',
   },
 };

@@ -38,6 +38,7 @@ import {
   SpeakerIcon,
   StarIcon,
   TreatIcon,
+  UndoIcon,
 } from './Icons';
 import { PokemonArtwork } from './PokemonArtwork';
 import { TypeChip } from './TypeChip';
@@ -58,6 +59,7 @@ interface FeedViewProps {
   soundEnabled: boolean;
   onSelectPokemon: (id: number, formId?: number | null, shiny?: boolean) => void;
   onRemoveBuddy: (id: number) => void;
+  onRestoreBuddy: (id: number, index: number) => void;
   onSelectForm: (formId: number | null) => void;
   onToggleShiny: () => void;
   onFeedPokemon: (id: number, treat: Treat) => { leveledUp: boolean };
@@ -115,6 +117,7 @@ export function FeedView({
   soundEnabled,
   onSelectPokemon,
   onRemoveBuddy,
+  onRestoreBuddy,
   onSelectForm,
   onToggleShiny,
   onFeedPokemon,
@@ -130,7 +133,16 @@ export function FeedView({
   const [showLevelToast, setShowLevelToast] = useState(false);
   const [showAllBuddies, setShowAllBuddies] = useState(false);
   const [isPetting, setIsPetting] = useState(false);
+  const [removedBuddyUndo, setRemovedBuddyUndo] = useState<{
+    buddy: PokemonEntry;
+    index: number;
+  } | null>(null);
+  const [pendingRemoveBuddy, setPendingRemoveBuddy] = useState<PokemonEntry | null>(null);
+  const [treatFilter, setTreatFilter] = useState<'all' | 'standard' | 'advent'>('all');
+  const [draggingTreatId, setDraggingTreatId] = useState<string | null>(null);
+  const [isDropOverStage, setIsDropOverStage] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
   const particleIdRef = useRef(0);
   const lastPetPosRef = useRef<{ x: number; y: number } | null>(null);
   const strokeDistRef = useRef(0);
@@ -146,8 +158,37 @@ export function FeedView({
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!pendingRemoveBuddy) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingRemoveBuddy(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingRemoveBuddy]);
+
+  const handleConfirmRemoveBuddy = () => {
+    const buddy = pendingRemoveBuddy;
+    if (!buddy) return;
+    const idx = Math.max(0, buddyIds.indexOf(buddy.id));
+    setPendingRemoveBuddy(null);
+    playCloseSound(soundEnabled);
+    onRemoveBuddy(buddy.id);
+    setRemovedBuddyUndo({ buddy, index: idx });
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    undoTimerRef.current = window.setTimeout(() => {
+      setRemovedBuddyUndo(null);
+      undoTimerRef.current = null;
+    }, 5500);
+  };
 
   const allBuddies = useMemo(() => {
     return buddyIds
@@ -155,12 +196,21 @@ export function FeedView({
       .filter((p): p is PokemonEntry => Boolean(p));
   }, [buddyIds, pokemonList]);
 
-  const availableTreats = useMemo(() => {
-    const unlockedAdvent = ADVENT_TREATS.filter((treat) =>
+  const unlockedAdventTreats = useMemo(() => {
+    return ADVENT_TREATS.filter((treat) =>
       typeof treat.adventDoor === 'number' && openedAdventDoors.includes(treat.adventDoor),
     ).sort((a, b) => (a.adventDoor ?? 0) - (b.adventDoor ?? 0));
-    return [...TREATS, ...unlockedAdvent];
   }, [openedAdventDoors]);
+
+  const availableTreats = useMemo(() => {
+    return [...TREATS, ...unlockedAdventTreats];
+  }, [unlockedAdventTreats]);
+
+  const displayedTreats = useMemo(() => {
+    if (unlockedAdventTreats.length === 0 || treatFilter === 'all') return availableTreats;
+    if (treatFilter === 'standard') return TREATS;
+    return unlockedAdventTreats;
+  }, [availableTreats, unlockedAdventTreats, treatFilter]);
 
   const evoFrom = recentEvolution
     ? pokemonList.find((p) => p.id === recentEvolution.fromId) ?? null
@@ -448,6 +498,34 @@ export function FeedView({
       <section className="buddy-strip-card">
         <div className="buddy-strip-header">
           <span className="buddy-strip-title">{t.buddyStripTitle}</span>
+          {removedBuddyUndo && (
+            <div className="buddy-undo-toast" role="status" aria-live="polite">
+              <PokemonArtwork
+                id={removedBuddyUndo.buddy.id}
+                name={getPokemonDisplayName(removedBuddyUndo.buddy, lang)}
+                className="buddy-undo-img"
+              />
+              <span>
+                {t.removedBuddyToast(getPokemonDisplayName(removedBuddyUndo.buddy, lang))}
+              </span>
+              <button
+                type="button"
+                className="buddy-undo-btn"
+                onClick={() => {
+                  playSelectSound(soundEnabled);
+                  onRestoreBuddy(removedBuddyUndo.buddy.id, removedBuddyUndo.index);
+                  setRemovedBuddyUndo(null);
+                  if (undoTimerRef.current !== null) {
+                    window.clearTimeout(undoTimerRef.current);
+                    undoTimerRef.current = null;
+                  }
+                }}
+              >
+                <UndoIcon className="inline-icon" />
+                <span>{t.undoBtn}</span>
+              </button>
+            </div>
+          )}
         </div>
         <div className={`buddy-strip ${showAllBuddies ? 'expanded' : ''}`}>
           {visibleBuddies.map((buddy) => {
@@ -464,8 +542,8 @@ export function FeedView({
                     type="button"
                     className="buddy-remove-btn"
                     onClick={() => {
-                      playCloseSound(soundEnabled);
-                      onRemoveBuddy(buddy.id);
+                      playClickSound(soundEnabled);
+                      setPendingRemoveBuddy(buddy);
                     }}
                     title={t.removeBuddyLabel(buddyName)}
                     aria-label={t.removeBuddyLabel(buddyName)}
@@ -687,8 +765,35 @@ export function FeedView({
             );
           })()}
 
-          <div className={`pokemon-stage ${animMode} ${activeShiny ? 'is-shiny' : ''}`}>
+          <div
+            className={`pokemon-stage ${animMode} ${activeShiny ? 'is-shiny' : ''} ${
+              draggingTreatId ? 'drop-ready' : ''
+            } ${isDropOverStage ? 'drop-active' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              if (!isDropOverStage) setIsDropOverStage(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setIsDropOverStage(false);
+              }
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const treatId = e.dataTransfer.getData('text/plain') || draggingTreatId;
+              setDraggingTreatId(null);
+              setIsDropOverStage(false);
+              const found = availableTreats.find((item) => item.id === treatId);
+              if (found) handleFeed(found);
+            }}
+          >
             <div className="stage-halo" />
+            {draggingTreatId && (
+              <div className="drop-treat-banner" role="status" aria-live="polite">
+                {t.dropTreatHint}
+              </div>
+            )}
             {showLevelToast && (
               <>
                 <div className="levelup-shine-rays" aria-hidden="true" />
@@ -854,54 +959,163 @@ export function FeedView({
         </section>
 
         <section className="treats-card">
-          <h3 className="treats-heading">{t.feedHeading}</h3>
-          <div className="treats-grid">
-            {availableTreats.map((treat) => {
-              const bellyPips = treat.fullnessDelta >= 35 ? 3 : treat.fullnessDelta >= 20 ? 2 : 1;
-              const xpPips = treat.xpDelta >= 100 ? 0 : treat.xpDelta >= 45 ? 3 : treat.xpDelta >= 30 ? 2 : 1;
-              return (
+          <div className="treats-header-row">
+            <h3 className="treats-heading">{t.feedHeading}</h3>
+            {unlockedAdventTreats.length > 0 && (
+              <div className="treats-filter-pills" role="group" aria-label={t.feedHeading}>
                 <button
-                  key={treat.id}
                   type="button"
-                  className={`treat-btn ${treat.adventDoor ? 'advent-treat' : ''}`}
-                  style={{
-                    backgroundColor: treat.bgColor,
-                    borderColor: treat.color,
+                  className={`treats-filter-pill ${treatFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => {
+                    playClickSound(soundEnabled);
+                    setTreatFilter('all');
                   }}
-                  onClick={() => handleFeed(treat)}
+                  aria-pressed={treatFilter === 'all'}
                 >
-                  {treat.adventDoor && (
-                    <span className="treat-advent-badge">{treat.adventDoor}</span>
-                  )}
-                  <TreatIcon treatId={treat.id} iconKind={treat.iconKind} />
-                  <span className="treat-name" style={{ color: '#0f172a' }}>
-                    {lang === 'de' ? treat.nameDe : treat.nameEn}
-                  </span>
-                  <div className="treat-pips" aria-label={`+${treat.fullnessDelta} ${t.fullnessLabel}, +${treat.xpDelta} ${t.xpLabel}`}>
-                    <span className="pip-group">
-                      {Array.from({ length: bellyPips }, (_, i) => (
-                        <FeedTabIcon key={i} className="pip-icon" />
-                      ))}
+                  {t.treatsFilterAll} ({availableTreats.length})
+                </button>
+                <button
+                  type="button"
+                  className={`treats-filter-pill ${treatFilter === 'standard' ? 'active' : ''}`}
+                  onClick={() => {
+                    playClickSound(soundEnabled);
+                    setTreatFilter('standard');
+                  }}
+                  aria-pressed={treatFilter === 'standard'}
+                >
+                  {t.treatsFilterStandard} ({TREATS.length})
+                </button>
+                <button
+                  type="button"
+                  className={`treats-filter-pill ${treatFilter === 'advent' ? 'active' : ''}`}
+                  onClick={() => {
+                    playClickSound(soundEnabled);
+                    setTreatFilter('advent');
+                  }}
+                  aria-pressed={treatFilter === 'advent'}
+                >
+                  {t.treatsFilterAdvent} ({unlockedAdventTreats.length})
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="treats-grid-scroll">
+            <div className="treats-grid">
+              {displayedTreats.map((treat) => {
+                const bellyPips = treat.fullnessDelta >= 35 ? 3 : treat.fullnessDelta >= 20 ? 2 : 1;
+                const xpPips = treat.xpDelta >= 100 ? 0 : treat.xpDelta >= 45 ? 3 : treat.xpDelta >= 30 ? 2 : 1;
+                return (
+                  <button
+                    key={treat.id}
+                    type="button"
+                    draggable
+                    className={`treat-btn ${treat.adventDoor ? 'advent-treat' : ''} ${
+                      draggingTreatId === treat.id ? 'is-dragging' : ''
+                    }`}
+                    style={{
+                      backgroundColor: treat.bgColor,
+                      borderColor: treat.color,
+                    }}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', treat.id);
+                      e.dataTransfer.effectAllowed = 'copy';
+                      setDraggingTreatId(treat.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingTreatId(null);
+                      setIsDropOverStage(false);
+                    }}
+                    onClick={() => handleFeed(treat)}
+                  >
+                    {treat.adventDoor && (
+                      <span className="treat-advent-badge">{treat.adventDoor}</span>
+                    )}
+                    <TreatIcon treatId={treat.id} iconKind={treat.iconKind} />
+                    <span className="treat-name" style={{ color: '#0f172a' }}>
+                      {lang === 'de' ? treat.nameDe : treat.nameEn}
                     </span>
-                    {treat.xpDelta >= 100 ? (
-                      <span className="pip-level-badge">
-                        <StarIcon className="pip-star" />
-                        <span>+1</span>
-                      </span>
-                    ) : (
+                    <div className="treat-pips" aria-label={`+${treat.fullnessDelta} ${t.fullnessLabel}, +${treat.xpDelta} ${t.xpLabel}`}>
                       <span className="pip-group">
-                        {Array.from({ length: xpPips }, (_, i) => (
-                          <StarIcon key={i} className="pip-star" />
+                        {Array.from({ length: bellyPips }, (_, i) => (
+                          <FeedTabIcon key={i} className="pip-icon" />
                         ))}
                       </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                      {treat.xpDelta >= 100 ? (
+                        <span className="pip-level-badge">
+                          <StarIcon className="pip-star" />
+                          <span>+1</span>
+                        </span>
+                      ) : (
+                        <span className="pip-group">
+                          {Array.from({ length: xpPips }, (_, i) => (
+                            <StarIcon key={i} className="pip-star" />
+                          ))}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </section>
       </div>
+
+      {pendingRemoveBuddy && (() => {
+        const buddyName = getPokemonDisplayName(pendingRemoveBuddy, lang);
+        return (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.confirmRemoveBuddyTitle(buddyName)}
+            onClick={() => setPendingRemoveBuddy(null)}
+          >
+            <div
+              className="modal-card confirm-remove-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => {
+                  playClickSound(soundEnabled);
+                  setPendingRemoveBuddy(null);
+                }}
+                aria-label={t.closeLabel}
+              >
+                ×
+              </button>
+              <PokemonArtwork
+                id={pendingRemoveBuddy.id}
+                name={buddyName}
+                className="confirm-remove-artwork"
+              />
+              <h3 className="modal-name">{t.confirmRemoveBuddyTitle(buddyName)}</h3>
+              <p className="confirm-remove-body">{t.confirmRemoveBuddyBody}</p>
+              <div className="confirm-remove-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    playClickSound(soundEnabled);
+                    setPendingRemoveBuddy(null);
+                  }}
+                >
+                  {t.cancelBtn}
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={handleConfirmRemoveBuddy}
+                >
+                  {t.confirmRemoveBtn}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

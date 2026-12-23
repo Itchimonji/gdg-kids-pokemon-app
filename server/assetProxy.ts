@@ -4,6 +4,10 @@ import { extractTraceFields, log } from './logger.js';
 export interface AssetProxyOptions {
   maxEntries?: number;
   maxBytes?: number;
+  maxSingleEntryBytes?: number;
+  maxConcurrentFetches?: number;
+  negativeCacheTtlMs?: number;
+  maxNegativeEntries?: number;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
   project?: string;
@@ -12,27 +16,49 @@ export interface AssetProxyOptions {
 interface CacheEntry {
   body: Buffer;
   contentType: string;
+  etag: string;
 }
 
 interface ResolvedAsset {
   upstreamUrl: string;
+  fallbackUrl: string;
   contentType: string;
   cacheKey: string;
 }
 
-const DEFAULT_MAX_ENTRIES = 256;
-const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
-const DEFAULT_TIMEOUT_MS = 8_000;
-const MAX_SINGLE_ENTRY_BYTES = 2 * 1024 * 1024;
+type UpstreamOutcome =
+  | { kind: 'ok'; entry: CacheEntry }
+  | { kind: 'not-found' }
+  | { kind: 'oversized' }
+  | { kind: 'timeout' }
+  | { kind: 'error'; upstreamStatus?: number };
 
-const SPRITE_VARIANTS: Record<string, (id: string) => string> = {
-  artwork: (id) =>
-    `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`,
-  'artwork-shiny': (id) =>
-    `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${id}.png`,
-  sprite: (id) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`,
-  'sprite-shiny': (id) =>
-    `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${id}.png`,
+const DEFAULT_MAX_ENTRIES = 512;
+const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
+const DEFAULT_MAX_SINGLE_ENTRY_BYTES = 2 * 1024 * 1024;
+const DEFAULT_MAX_CONCURRENT_FETCHES = 8;
+const DEFAULT_NEGATIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_MAX_NEGATIVE_ENTRIES = 512;
+const DEFAULT_TIMEOUT_MS = 8_000;
+const USER_AGENT = 'PokeBuddy/1.0';
+
+const SPRITE_VARIANTS: Record<string, (id: string) => { primary: string; fallback: string }> = {
+  artwork: (id) => ({
+    primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`,
+    fallback: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/official-artwork/${id}.png`,
+  }),
+  'artwork-shiny': (id) => ({
+    primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${id}.png`,
+    fallback: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/other/official-artwork/shiny/${id}.png`,
+  }),
+  sprite: (id) => ({
+    primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`,
+    fallback: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/${id}.png`,
+  }),
+  'sprite-shiny': (id) => ({
+    primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${id}.png`,
+    fallback: `https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/shiny/${id}.png`,
+  }),
 };
 
 const CRY_TRACKS = new Set(['latest', 'legacy']);
@@ -43,8 +69,10 @@ function resolveAsset(urlPath: string): ResolvedAsset | null {
     const [, variant, id] = spriteMatch;
     const builder = SPRITE_VARIANTS[variant];
     if (!builder) return null;
+    const urls = builder(id);
     return {
-      upstreamUrl: builder(id),
+      upstreamUrl: urls.primary,
+      fallbackUrl: urls.fallback,
       contentType: 'image/png',
       cacheKey: `sprite:${variant}:${id}`,
     };
@@ -56,6 +84,7 @@ function resolveAsset(urlPath: string): ResolvedAsset | null {
     if (!CRY_TRACKS.has(track)) return null;
     return {
       upstreamUrl: `https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/${track}/${id}.ogg`,
+      fallbackUrl: `https://cdn.jsdelivr.net/gh/PokeAPI/cries@main/cries/pokemon/${track}/${id}.ogg`,
       contentType: 'audio/ogg',
       cacheKey: `cry:${track}:${id}`,
     };
@@ -64,7 +93,12 @@ function resolveAsset(urlPath: string): ResolvedAsset | null {
   return null;
 }
 
+function canWriteResponse(res: ServerResponse): boolean {
+  return !res.destroyed && !res.writableEnded && !res.headersSent;
+}
+
 function sendJson(res: ServerResponse, statusCode: number, body: unknown): void {
+  if (!canWriteResponse(res)) return;
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -72,19 +106,37 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
 }
 
 function sendAsset(
+  req: IncomingMessage,
   res: ServerResponse,
   entry: CacheEntry,
   headOnly: boolean,
 ): void {
+  if (!canWriteResponse(res)) return;
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('ETag', entry.etag);
+
+  const ifNoneMatch = req.headers['if-none-match'];
+  if (typeof ifNoneMatch === 'string' && ifNoneMatch.split(',').some((tag) => tag.trim() === entry.etag)) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+
   res.statusCode = 200;
   res.setHeader('Content-Type', entry.contentType);
-  res.setHeader('Cache-Control', 'public, max-age=86400');
   res.setHeader('Content-Length', String(entry.body.byteLength));
   if (headOnly) {
     res.end();
     return;
   }
   res.end(entry.body);
+}
+
+function sendNotFound(res: ServerResponse): void {
+  if (!canWriteResponse(res)) return;
+  res.statusCode = 404;
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.end('Not Found');
 }
 
 function isTimeoutError(err: unknown): boolean {
@@ -97,29 +149,100 @@ function isTimeoutError(err: unknown): boolean {
   );
 }
 
+async function readBodyWithLimit(
+  upstream: Response,
+  maxBytes: number,
+): Promise<{ kind: 'ok'; body: Buffer } | { kind: 'oversized' }> {
+  const declaredLengthHeader = upstream.headers.get('content-length');
+  if (declaredLengthHeader) {
+    const declaredLength = Number(declaredLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      await upstream.body?.cancel().catch(() => {});
+      return { kind: 'oversized' };
+    }
+  }
+
+  if (!upstream.body) {
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      return { kind: 'oversized' };
+    }
+    return { kind: 'ok', body: buf };
+  }
+
+  const reader = upstream.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { kind: 'oversized' };
+      }
+      chunks.push(value);
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => {});
+    throw err;
+  }
+
+  return { kind: 'ok', body: Buffer.concat(chunks, total) };
+}
+
 export function createAssetProxyHandler(
   options: AssetProxyOptions = {},
 ): (req: IncomingMessage, res: ServerResponse) => Promise<boolean> {
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const maxSingleEntryBytes = options.maxSingleEntryBytes ?? DEFAULT_MAX_SINGLE_ENTRY_BYTES;
+  const maxConcurrentFetches = Math.max(1, options.maxConcurrentFetches ?? DEFAULT_MAX_CONCURRENT_FETCHES);
+  const negativeCacheTtlMs = options.negativeCacheTtlMs ?? DEFAULT_NEGATIVE_CACHE_TTL_MS;
+  const maxNegativeEntries = options.maxNegativeEntries ?? DEFAULT_MAX_NEGATIVE_ENTRIES;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const fetchFn = options.fetchImpl ?? fetch;
   const project = options.project;
 
   const cache = new Map<string, CacheEntry>();
+  const notFoundCache = new Map<string, number>();
+  const inFlight = new Map<string, Promise<UpstreamOutcome>>();
+  const queue: Array<() => void> = [];
+  let activeFetches = 0;
   let totalBytes = 0;
+
+  const acquireSlot = async (): Promise<void> => {
+    if (activeFetches < maxConcurrentFetches) {
+      activeFetches += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      queue.push(() => {
+        activeFetches += 1;
+        resolve();
+      });
+    });
+  };
+
+  const releaseSlot = (): void => {
+    activeFetches = Math.max(0, activeFetches - 1);
+    const next = queue.shift();
+    if (next) next();
+  };
 
   const getCached = (key: string): CacheEntry | undefined => {
     const existing = cache.get(key);
     if (!existing) return undefined;
-    // Refresh LRU order.
     cache.delete(key);
     cache.set(key, existing);
     return existing;
   };
 
   const setCached = (key: string, entry: CacheEntry): void => {
-    if (entry.body.byteLength > MAX_SINGLE_ENTRY_BYTES || entry.body.byteLength > maxBytes) {
+    if (entry.body.byteLength > maxSingleEntryBytes || entry.body.byteLength > maxBytes) {
       return;
     }
 
@@ -143,6 +266,138 @@ export function createAssetProxyHandler(
     }
   };
 
+  const isNegativeCached = (key: string): boolean => {
+    const expiresAt = notFoundCache.get(key);
+    if (expiresAt === undefined) return false;
+    if (Date.now() >= expiresAt) {
+      notFoundCache.delete(key);
+      return false;
+    }
+    notFoundCache.delete(key);
+    notFoundCache.set(key, expiresAt);
+    return true;
+  };
+
+  const setNegativeCached = (key: string): void => {
+    if (negativeCacheTtlMs <= 0 || maxNegativeEntries <= 0) return;
+    notFoundCache.delete(key);
+    notFoundCache.set(key, Date.now() + negativeCacheTtlMs);
+    while (notFoundCache.size > maxNegativeEntries) {
+      const oldestKey = notFoundCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      notFoundCache.delete(oldestKey);
+    }
+  };
+
+  const fetchSingleUrl = async (
+    url: string,
+    contentType: string,
+    cacheKey: string,
+  ): Promise<UpstreamOutcome> => {
+    const upstream = await fetchFn(url, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (upstream.status === 404) {
+      await upstream.body?.cancel().catch(() => {});
+      return { kind: 'not-found' };
+    }
+
+    if (!upstream.ok) {
+      await upstream.body?.cancel().catch(() => {});
+      return { kind: 'error', upstreamStatus: upstream.status };
+    }
+
+    const bodyResult = await readBodyWithLimit(upstream, maxSingleEntryBytes);
+    if (bodyResult.kind === 'oversized') {
+      return { kind: 'oversized' };
+    }
+
+    return {
+      kind: 'ok',
+      entry: {
+        body: bodyResult.body,
+        contentType,
+        etag: `W/"${cacheKey}-${bodyResult.body.byteLength}"`,
+      },
+    };
+  };
+
+  const fetchWithFallback = async (
+    resolved: ResolvedAsset,
+    req: IncomingMessage,
+    urlPath: string,
+  ): Promise<UpstreamOutcome> => {
+    await acquireSlot();
+    try {
+      let outcome: UpstreamOutcome;
+      try {
+        outcome = await fetchSingleUrl(resolved.upstreamUrl, resolved.contentType, resolved.cacheKey);
+      } catch (err) {
+        if (isTimeoutError(err)) {
+          log('WARNING', 'Upstream asset fetch timed out', {
+            route: urlPath,
+            error: err instanceof Error ? err.message : 'TIMEOUT',
+            ...extractTraceFields(req, project),
+          });
+          return { kind: 'timeout' };
+        }
+        log('WARNING', 'Primary upstream asset fetch failed, trying mirror', {
+          route: urlPath,
+          error: err instanceof Error ? err.message : 'UNKNOWN_ERROR',
+          ...extractTraceFields(req, project),
+        });
+        outcome = { kind: 'error' };
+      }
+
+      if (outcome.kind === 'error' && resolved.fallbackUrl !== resolved.upstreamUrl) {
+        try {
+          const fallbackOutcome = await fetchSingleUrl(
+            resolved.fallbackUrl,
+            resolved.contentType,
+            resolved.cacheKey,
+          );
+          if (fallbackOutcome.kind === 'ok' || fallbackOutcome.kind === 'oversized') {
+            return fallbackOutcome;
+          }
+          if (fallbackOutcome.kind === 'timeout') {
+            return fallbackOutcome;
+          }
+          if (fallbackOutcome.kind === 'error') {
+            outcome = fallbackOutcome;
+          }
+        } catch (err) {
+          if (isTimeoutError(err)) {
+            log('WARNING', 'Fallback upstream asset fetch timed out', {
+              route: urlPath,
+              error: err instanceof Error ? err.message : 'TIMEOUT',
+              ...extractTraceFields(req, project),
+            });
+            return { kind: 'timeout' };
+          }
+          log('WARNING', 'Fallback upstream asset fetch error', {
+            route: urlPath,
+            error: err instanceof Error ? err.message : 'UNKNOWN_ERROR',
+            ...extractTraceFields(req, project),
+          });
+        }
+      }
+
+      if (outcome.kind === 'error') {
+        log('WARNING', 'Upstream asset fetch failed', {
+          route: urlPath,
+          upstreamStatus: outcome.upstreamStatus,
+          ...extractTraceFields(req, project),
+        });
+      }
+
+      return outcome;
+    } finally {
+      releaseSlot();
+    }
+  };
+
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const urlPath = (req.url ?? '').split('?')[0];
     if (!urlPath.startsWith('/api/assets/')) {
@@ -151,9 +406,11 @@ export function createAssetProxyHandler(
 
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'HEAD') {
-      res.statusCode = 405;
-      res.setHeader('Allow', 'GET, HEAD');
-      res.end('Method Not Allowed');
+      if (canWriteResponse(res)) {
+        res.statusCode = 405;
+        res.setHeader('Allow', 'GET, HEAD');
+        res.end('Method Not Allowed');
+      }
       return true;
     }
 
@@ -169,54 +426,53 @@ export function createAssetProxyHandler(
     const headOnly = method === 'HEAD';
     const cached = getCached(resolved.cacheKey);
     if (cached) {
-      sendAsset(res, cached, headOnly);
+      sendAsset(req, res, cached, headOnly);
       return true;
     }
 
-    try {
-      const upstream = await fetchFn(resolved.upstreamUrl, {
-        signal: AbortSignal.timeout(timeoutMs),
+    if (isNegativeCached(resolved.cacheKey)) {
+      sendNotFound(res);
+      return true;
+    }
+
+    let pending = inFlight.get(resolved.cacheKey);
+    if (!pending) {
+      pending = fetchWithFallback(resolved, req, urlPath).then((outcome) => {
+        if (outcome.kind === 'ok') {
+          setCached(resolved.cacheKey, outcome.entry);
+        } else if (outcome.kind === 'not-found') {
+          setNegativeCached(resolved.cacheKey);
+        }
+        return outcome;
+      }).finally(() => {
+        inFlight.delete(resolved.cacheKey);
       });
+      inFlight.set(resolved.cacheKey, pending);
+    }
 
-      if (upstream.status === 404) {
-        res.statusCode = 404;
-        res.setHeader('Cache-Control', 'public, max-age=300');
-        res.end('Not Found');
-        return true;
-      }
+    const outcome = await pending;
+    if (!canWriteResponse(res)) {
+      return true;
+    }
 
-      if (!upstream.ok) {
-        log('WARNING', 'Upstream asset fetch failed', {
-          route: urlPath,
-          upstreamStatus: upstream.status,
-          ...extractTraceFields(req, project),
-        });
-        sendJson(res, 502, {
-          error: 'ASSET_UPSTREAM_ERROR',
-          message: 'Failed to load asset from upstream.',
-        });
-        return true;
-      }
-
-      const body = Buffer.from(await upstream.arrayBuffer());
-      const entry: CacheEntry = {
-        body,
-        contentType: resolved.contentType,
-      };
-      setCached(resolved.cacheKey, entry);
-      sendAsset(res, entry, headOnly);
-    } catch (err) {
-      const timedOut = isTimeoutError(err);
-      log('WARNING', timedOut ? 'Upstream asset fetch timed out' : 'Upstream asset fetch error', {
-        route: urlPath,
-        error: err instanceof Error ? err.message : 'UNKNOWN_ERROR',
-        ...extractTraceFields(req, project),
+    if (outcome.kind === 'ok') {
+      sendAsset(req, res, outcome.entry, headOnly);
+    } else if (outcome.kind === 'not-found') {
+      sendNotFound(res);
+    } else if (outcome.kind === 'timeout') {
+      sendJson(res, 504, {
+        error: 'ASSET_UPSTREAM_TIMEOUT',
+        message: 'Timed out loading asset from upstream.',
       });
-      sendJson(res, timedOut ? 504 : 502, {
-        error: timedOut ? 'ASSET_UPSTREAM_TIMEOUT' : 'ASSET_UPSTREAM_ERROR',
-        message: timedOut
-          ? 'Timed out loading asset from upstream.'
-          : 'Failed to load asset from upstream.',
+    } else if (outcome.kind === 'oversized') {
+      sendJson(res, 502, {
+        error: 'ASSET_TOO_LARGE',
+        message: 'Upstream asset exceeded maximum allowed size.',
+      });
+    } else {
+      sendJson(res, 502, {
+        error: 'ASSET_UPSTREAM_ERROR',
+        message: 'Failed to load asset from upstream.',
       });
     }
 

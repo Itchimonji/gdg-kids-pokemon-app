@@ -1,0 +1,525 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TRANSLATIONS } from '../data/i18n';
+import type { Lang, PokemonEntry, QuizMode } from '../types';
+import {
+  TYPE_COLORS,
+  formatDexNumber,
+  getPokemonDisplayName,
+  getTypeLabel,
+} from '../utils/pokemonAssets';
+import {
+  playClickSound,
+  playFoundSound,
+  playLevelUpSound,
+  playMissSound,
+  speakPokemonName,
+  speakSequence,
+  stopSpeaking,
+} from '../utils/sound';
+import {
+  FeedTabIcon,
+  LightbulbIcon,
+  QuizTabIcon,
+  SparkleIcon,
+  SpeakerIcon,
+  StarIcon,
+  StopIcon,
+  TrophyIcon,
+} from './Icons';
+import { PokemonArtwork } from './PokemonArtwork';
+import { PokemonTypeIcon, TypeChip } from './TypeChip';
+
+interface QuizViewProps {
+  pokemonList: PokemonEntry[];
+  activeBuddy: PokemonEntry;
+  buddyIds: number[];
+  discoveredIds: number[];
+  quizBestStreak: number;
+  quizTotalCorrect: number;
+  lang: Lang;
+  soundEnabled: boolean;
+  onEnableSound: () => void;
+  onDiscovered: (id: number) => void;
+  onQuizWin: (streak: number) => void;
+  onQuizStreakReward: () => { leveledUp: boolean; newLevel: number };
+  onFeedPokemon: (id: number) => void;
+}
+
+type QuizPoolKind = 'classic' | 'all';
+
+interface QuizRound {
+  target: PokemonEntry;
+  pokemonOptions: PokemonEntry[];
+  typeOptions: string[];
+  correctType: string;
+}
+
+const ALL_TYPES = Object.keys(TYPE_COLORS);
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildQuizRound(
+  pool: PokemonEntry[],
+  mode: QuizMode,
+  prevTargetId?: number,
+): QuizRound {
+  const candidates =
+    pool.length > 1 && prevTargetId !== undefined
+      ? pool.filter((p) => p.id !== prevTargetId)
+      : pool;
+  const target = candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
+
+  const distractorPool = shuffle(pool.filter((p) => p.id !== target.id));
+  const pokemonOptions = shuffle([target, ...distractorPool.slice(0, 3)]);
+
+  const correctType = target.types[0] ?? 'normal';
+  const targetTypeSet = new Set(target.types.map((t) => t.toLowerCase()));
+  const wrongTypes = shuffle(ALL_TYPES.filter((t) => !targetTypeSet.has(t)));
+  const typeOptions =
+    mode === 'type' ? shuffle([correctType, ...wrongTypes.slice(0, 3)]) : [];
+
+  return { target, pokemonOptions, typeOptions, correctType };
+}
+
+export function QuizView({
+  pokemonList,
+  activeBuddy,
+  buddyIds,
+  discoveredIds,
+  quizBestStreak,
+  quizTotalCorrect,
+  lang,
+  soundEnabled,
+  onEnableSound,
+  onDiscovered,
+  onQuizWin,
+  onQuizStreakReward,
+  onFeedPokemon,
+}: QuizViewProps) {
+  const t = TRANSLATIONS[lang];
+  const [mode, setMode] = useState<QuizMode>('silhouette');
+  const [poolKind, setPoolKind] = useState<QuizPoolKind>('classic');
+  const [streak, setStreak] = useState(0);
+  const [wrongKeys, setWrongKeys] = useState<string[]>([]);
+  const [solved, setSolved] = useState(false);
+  const [hintUsed, setHintUsed] = useState(false);
+  const [streakRewardLevel, setStreakRewardLevel] = useState<number | null>(null);
+  const [isReadingAll, setIsReadingAll] = useState(false);
+  const [readingChoiceKey, setReadingChoiceKey] = useState<string | null>(null);
+  const speakTimerRef = useRef<number | null>(null);
+  const cancelReadAllRef = useRef<(() => void) | null>(null);
+
+  const stopReadAll = useCallback(() => {
+    if (cancelReadAllRef.current) {
+      const cancel = cancelReadAllRef.current;
+      cancelReadAllRef.current = null;
+      cancel();
+    }
+    stopSpeaking();
+    setIsReadingAll(false);
+    setReadingChoiceKey(null);
+  }, []);
+
+  const pool = useMemo(() => {
+    if (poolKind === 'all') return pokemonList;
+    const knownSet = new Set<number>([...buddyIds, ...discoveredIds]);
+    const classic = pokemonList.filter((p) => p.id <= 151 || knownSet.has(p.id));
+    return classic.length >= 4 ? classic : pokemonList;
+  }, [poolKind, pokemonList, buddyIds, discoveredIds]);
+
+  const [round, setRound] = useState<QuizRound>(() => buildQuizRound(pool, 'silhouette'));
+
+  const startNextRound = useCallback(
+    (nextMode: QuizMode, nextPool: PokemonEntry[], prevTargetId?: number) => {
+      stopReadAll();
+      if (speakTimerRef.current !== null) {
+        window.clearTimeout(speakTimerRef.current);
+        speakTimerRef.current = null;
+      }
+      setRound(buildQuizRound(nextPool, nextMode, prevTargetId));
+      setWrongKeys([]);
+      setSolved(false);
+      setHintUsed(false);
+      setStreakRewardLevel(null);
+    },
+    [stopReadAll],
+  );
+
+  useEffect(() => {
+    return () => {
+      stopReadAll();
+      if (speakTimerRef.current !== null) {
+        window.clearTimeout(speakTimerRef.current);
+      }
+    };
+  }, [stopReadAll]);
+
+  const handleModeChange = (nextMode: QuizMode) => {
+    if (nextMode === mode) return;
+    playClickSound(soundEnabled);
+    setMode(nextMode);
+    startNextRound(nextMode, pool, round.target.id);
+  };
+
+  const handlePoolChange = (nextPoolKind: QuizPoolKind) => {
+    if (nextPoolKind === poolKind) return;
+    playClickSound(soundEnabled);
+    setPoolKind(nextPoolKind);
+    const knownSet = new Set<number>([...buddyIds, ...discoveredIds]);
+    const nextPool =
+      nextPoolKind === 'all'
+        ? pokemonList
+        : pokemonList.filter((p) => p.id <= 151 || knownSet.has(p.id));
+    startNextRound(mode, nextPool.length >= 4 ? nextPool : pokemonList, round.target.id);
+  };
+
+  const questionText =
+    mode === 'silhouette' ? t.quizQuestionSilhouette : t.quizQuestionType;
+
+  const targetName = getPokemonDisplayName(round.target, lang);
+
+  const handleReadAll = () => {
+    if (isReadingAll) {
+      stopReadAll();
+      return;
+    }
+    if (!soundEnabled) {
+      onEnableSound();
+    }
+
+    const questionItem = {
+      id: 'question',
+      text: mode === 'type' ? `${questionText} ${targetName}.` : questionText,
+    };
+
+    const answerItems =
+      mode === 'type'
+        ? round.typeOptions
+            .filter((typeKey) => !wrongKeys.includes(typeKey))
+            .map((typeKey, idx) => ({
+              id: typeKey,
+              text: `${idx + 1}: ${getTypeLabel(typeKey, lang)}`,
+            }))
+        : round.pokemonOptions
+            .filter((opt) => !wrongKeys.includes(String(opt.id)))
+            .map((opt, idx) => ({
+              id: String(opt.id),
+              text: `${idx + 1}: ${getPokemonDisplayName(opt, lang)}`,
+            }));
+
+    stopReadAll();
+    setIsReadingAll(true);
+
+    cancelReadAllRef.current = speakSequence([questionItem, ...answerItems], lang, true, {
+      onItemStart: (id) => setReadingChoiceKey(id ?? null),
+      onDone: () => {
+        cancelReadAllRef.current = null;
+        setIsReadingAll(false);
+        setReadingChoiceKey(null);
+      },
+    });
+  };
+
+  const handleGuess = (key: string, isCorrect: boolean) => {
+    if (solved || wrongKeys.includes(key)) return;
+    stopReadAll();
+
+    if (!isCorrect) {
+      playMissSound(soundEnabled);
+      setWrongKeys((prev) => [...prev, key]);
+      setStreak(0);
+      return;
+    }
+
+    const nextStreak = wrongKeys.length === 0 ? streak + 1 : 0;
+    setSolved(true);
+    setStreak(nextStreak);
+    onDiscovered(round.target.id);
+    onQuizWin(nextStreak);
+
+    if (nextStreak > 0 && nextStreak % 5 === 0) {
+      playLevelUpSound(soundEnabled);
+      const reward = onQuizStreakReward();
+      setStreakRewardLevel(reward.newLevel);
+    } else {
+      playFoundSound(soundEnabled);
+    }
+
+    speakTimerRef.current = window.setTimeout(() => {
+      speakPokemonName(targetName, lang, soundEnabled);
+    }, 260);
+  };
+
+  return (
+    <div className="quiz-view">
+      <section className="quiz-header-card">
+        <div className="quiz-header-copy">
+          <QuizTabIcon className="quiz-hero-icon" />
+          <div>
+            <h2>{t.quizTitle}</h2>
+            <p>{t.quizSubtitle}</p>
+          </div>
+        </div>
+
+        <div className="quiz-stats-row">
+          <span className="quiz-stat-pill streak">
+            <StarIcon className="quiz-stat-icon" />
+            <span>{t.quizStreakLabel}</span>
+            <strong>{streak}</strong>
+          </span>
+          <span className="quiz-stat-pill best">
+            <TrophyIcon className="quiz-stat-icon" />
+            <span>{t.quizBestLabel}</span>
+            <strong>{quizBestStreak}</strong>
+          </span>
+          <span className="quiz-stat-pill solved">
+            <SparkleIcon className="quiz-stat-icon" />
+            <span>{t.quizScoreLabel}</span>
+            <strong>{quizTotalCorrect}</strong>
+          </span>
+        </div>
+      </section>
+
+      <section className="quiz-controls-bar">
+        <div className="quiz-toggle-group" role="group" aria-label={t.quizTitle}>
+          <button
+            type="button"
+            className={`quiz-pill-btn ${mode === 'silhouette' ? 'active' : ''}`}
+            onClick={() => handleModeChange('silhouette')}
+            aria-pressed={mode === 'silhouette'}
+          >
+            <QuizTabIcon className="quiz-pill-svg" />
+            <span>{t.quizModeSilhouette}</span>
+          </button>
+          <button
+            type="button"
+            className={`quiz-pill-btn ${mode === 'type' ? 'active' : ''}`}
+            onClick={() => handleModeChange('type')}
+            aria-pressed={mode === 'type'}
+          >
+            <PokemonTypeIcon type="fire" className="quiz-pill-svg type-icon" />
+            <span>{t.quizModeType}</span>
+          </button>
+        </div>
+
+        <div className="quiz-toggle-group">
+          <button
+            type="button"
+            className={`quiz-pool-btn ${poolKind === 'classic' ? 'active' : ''}`}
+            onClick={() => handlePoolChange('classic')}
+            aria-pressed={poolKind === 'classic'}
+          >
+            {t.quizPoolClassic}
+          </button>
+          <button
+            type="button"
+            className={`quiz-pool-btn ${poolKind === 'all' ? 'active' : ''}`}
+            onClick={() => handlePoolChange('all')}
+            aria-pressed={poolKind === 'all'}
+          >
+            {t.quizPoolAll}
+          </button>
+        </div>
+      </section>
+
+      <div className="quiz-main-grid">
+        <section className={`quiz-stage-card ${solved ? 'is-solved' : ''}`}>
+          <div className="quiz-question-row">
+            <h3 className={`quiz-question-text ${readingChoiceKey === 'question' ? 'is-reading' : ''}`}>
+              {questionText}
+            </h3>
+            <button
+              type="button"
+              className={`quiz-read-all-btn ${isReadingAll ? 'is-reading' : ''}`}
+              onClick={handleReadAll}
+              aria-pressed={isReadingAll}
+              aria-label={isReadingAll ? t.quizStopReadingBtn : t.quizReadAllBtn}
+              title={isReadingAll ? t.quizStopReadingBtn : t.quizReadAllBtn}
+            >
+              {isReadingAll ? (
+                <StopIcon className="inline-icon" />
+              ) : (
+                <SpeakerIcon className="inline-icon" />
+              )}
+              <span>{isReadingAll ? t.quizStopReadingBtn : t.quizReadAllBtn}</span>
+            </button>
+          </div>
+
+          <div className="quiz-visual-stage">
+            <div className={`quiz-artwork-wrap ${mode === 'silhouette' && !solved ? 'shadow-burst' : ''}`}>
+              <PokemonArtwork
+                id={round.target.id}
+                name={mode === 'silhouette' && !solved ? '?' : targetName}
+                className={`quiz-artwork ${
+                  mode === 'silhouette' && !solved ? 'is-silhouette' : 'revealed'
+                }`}
+              />
+            </div>
+
+            {(solved || mode === 'type') && (
+              <div className="quiz-target-caption">
+                <span className="dex-pill">{formatDexNumber(round.target.id)}</span>
+                <strong>{targetName}</strong>
+              </div>
+            )}
+
+            <div className="quiz-clue-row">
+              {!solved && mode === 'silhouette' && (
+                <button
+                  type="button"
+                  className="speak-btn quiz-hint-btn"
+                  onClick={() => {
+                    playClickSound(soundEnabled);
+                    setHintUsed(true);
+                  }}
+                  disabled={hintUsed}
+                >
+                  <LightbulbIcon className="inline-icon" />
+                  <span>{t.quizHintBtn}</span>
+                </button>
+              )}
+              {(solved || mode === 'type') && (
+                <button
+                  type="button"
+                  className="speak-btn"
+                  onClick={() => speakPokemonName(targetName, lang, soundEnabled)}
+                  disabled={!soundEnabled}
+                >
+                  <SpeakerIcon className="inline-icon" />
+                  <span>{t.speakName}</span>
+                </button>
+              )}
+            </div>
+
+            {hintUsed && !solved && mode === 'silhouette' && (
+              <div className="quiz-hint-chips" role="status" aria-live="polite">
+                <span className="quiz-hint-label">{t.quizHintRevealed}</span>
+                {round.target.types.map((type) => (
+                  <TypeChip key={type} type={type} lang={lang} size="sm" />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {solved ? (
+            <div className="quiz-result-banner success" role="status" aria-live="polite">
+              <div className="quiz-result-copy">
+                <SparkleIcon className="quiz-result-icon" />
+                <strong>{t.quizCorrectBanner(targetName)}</strong>
+              </div>
+              {streakRewardLevel !== null && (
+                <div className="quiz-reward-pill">
+                  <PokemonArtwork
+                    id={activeBuddy.id}
+                    name={getPokemonDisplayName(activeBuddy, lang)}
+                    className="quiz-reward-img"
+                  />
+                  <span>
+                    {t.quizStreakRewardBanner(
+                      getPokemonDisplayName(activeBuddy, lang),
+                      streakRewardLevel,
+                    )}
+                  </span>
+                </div>
+              )}
+              <div className="quiz-result-actions">
+                <button
+                  type="button"
+                  className="btn-secondary icon-btn-inline"
+                  onClick={() => onFeedPokemon(round.target.id)}
+                >
+                  <FeedTabIcon className="btn-inline-icon" />
+                  <span>{t.feedThisPokemon}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary icon-btn-inline"
+                  onClick={() => {
+                    playClickSound(soundEnabled);
+                    startNextRound(mode, pool, round.target.id);
+                  }}
+                >
+                  <span>{t.quizNextBtn}</span>
+                </button>
+              </div>
+            </div>
+          ) : wrongKeys.length > 0 ? (
+            <div className="quiz-result-banner retry" role="status" aria-live="polite">
+              <strong>{t.quizTryAgainHint}</strong>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="quiz-choices-card">
+          <div className={`quiz-choices-grid mode-${mode}`}>
+            {mode === 'type' &&
+              round.typeOptions.map((typeKey) => {
+                const isCorrect = typeKey === round.correctType;
+                const isWrong = wrongKeys.includes(typeKey);
+                const label = getTypeLabel(typeKey, lang);
+                return (
+                  <button
+                    key={typeKey}
+                    type="button"
+                    className={`quiz-type-btn ${solved && isCorrect ? 'correct' : ''} ${
+                      isWrong ? 'wrong' : ''
+                    } ${solved && !isCorrect ? 'dimmed' : ''} ${
+                      readingChoiceKey === typeKey ? 'is-reading' : ''
+                    }`}
+                    style={{ backgroundColor: TYPE_COLORS[typeKey] || '#64748b' }}
+                    onClick={() => handleGuess(typeKey, isCorrect)}
+                    disabled={solved || isWrong}
+                  >
+                    <PokemonTypeIcon type={typeKey} className="quiz-type-btn-icon" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+
+            {mode === 'silhouette' &&
+              round.pokemonOptions.map((option) => {
+                const key = String(option.id);
+                const optionName = getPokemonDisplayName(option, lang);
+                const isCorrect = option.id === round.target.id;
+                const isWrong = wrongKeys.includes(key);
+                return (
+                  <div key={option.id} className="quiz-choice-wrap">
+                    <button
+                      type="button"
+                      className={`quiz-name-btn ${solved && isCorrect ? 'correct' : ''} ${
+                        isWrong ? 'wrong' : ''
+                      } ${solved && !isCorrect ? 'dimmed' : ''} ${
+                        readingChoiceKey === key ? 'is-reading' : ''
+                      }`}
+                      onClick={() => handleGuess(key, isCorrect)}
+                      disabled={solved || isWrong}
+                    >
+                      <span className="quiz-choice-dex">{formatDexNumber(option.id)}</span>
+                      <span className="quiz-choice-name">{optionName}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="quiz-choice-speak-btn"
+                      onClick={() => speakPokemonName(optionName, lang, soundEnabled)}
+                      disabled={!soundEnabled}
+                      aria-label={`${t.speakName}: ${optionName}`}
+                      title={t.speakName}
+                    >
+                      <SpeakerIcon className="inline-icon" />
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -288,19 +288,29 @@ export async function createProdServer(
   };
 
   const server = http.createServer((req, res) => {
+    res.on('error', (err) => {
+      log('WARNING', 'HTTP response stream error', {
+        path: (req.url ?? '/').split('?')[0],
+        error: err.message,
+        ...extractTraceFields(req, project),
+      });
+    });
+
     handleRequest(req, res).catch((err: unknown) => {
       log('ERROR', 'Unhandled HTTP server error', {
         path: (req.url ?? '/').split('?')[0],
         error: err instanceof Error ? err.message : 'UNKNOWN_ERROR',
         ...extractTraceFields(req, project),
       });
-      if (!res.headersSent) {
-        sendJson(res, 500, {
-          error: 'INTERNAL_ERROR',
-          message: 'Internal server error.',
-        });
-      } else {
-        res.end();
+      if (!res.destroyed && !res.writableEnded) {
+        if (!res.headersSent) {
+          sendJson(res, 500, {
+            error: 'INTERNAL_ERROR',
+            message: 'Internal server error.',
+          });
+        } else {
+          res.end();
+        }
       }
     });
   });
@@ -363,6 +373,11 @@ async function startFromCli(): Promise<void> {
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    log('ERROR', 'Unhandled promise rejection', {
+      error: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
 }
 
 const isEntrypoint =

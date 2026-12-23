@@ -668,6 +668,50 @@ export function PlainTreeIcon({ className }: { className?: string }) {
   );
 }
 
+export function QuizTabIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <circle cx="18" cy="18" r="14.5" fill="#7c3aed" stroke="#4c1d95" strokeWidth="2.2" />
+      <path d="M3.8 18a14.2 14.2 0 0 0 28.4 0Z" fill="#fef08a" stroke="#4c1d95" strokeWidth="2.2" />
+      <line x1="3.5" y1="18" x2="32.5" y2="18" stroke="#4c1d95" strokeWidth="2.6" />
+      <circle cx="18" cy="18" r="9" fill="#ffffff" stroke="#4c1d95" strokeWidth="2.2" />
+      <text
+        x="18"
+        y="22.5"
+        textAnchor="middle"
+        fill="#6d28d9"
+        fontSize="13.5"
+        fontWeight="900"
+        fontFamily="Fredoka, sans-serif"
+      >
+        ?
+      </text>
+    </svg>
+  );
+}
+
+export function TrophyIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" fill="#fde047" stroke="#a16207" />
+      <path d="M7 6H4v2a3 3 0 0 0 3 3" stroke="#a16207" />
+      <path d="M17 6h3v2a3 3 0 0 1-3 3" stroke="#a16207" />
+      <path d="M12 14v4" stroke="#a16207" />
+      <path d="M8.5 20h7l-.8-2H9.3l-.8 2Z" fill="#facc15" stroke="#a16207" />
+    </svg>
+  );
+}
+
+export function SoundWaveIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 14h5l7-6v20l-7-6H7a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 7 14Z" fill="currentColor" />
+      <path d="M23.5 13.5a6.5 6.5 0 0 1 0 9" />
+      <path d="M27.5 10a11.5 11.5 0 0 1 0 16" />
+    </svg>
+  );
+}
+
 export function MusicNoteIcon({ muted = false, className }: { muted?: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -799,4 +843,82 @@ export function TreeOrnamentSvg({
         </svg>
       );
   }
+}
+
+interface IconProps {
+  className?: string;
+}
+
+export function UndoIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M9 14L4 9l5-5" />
+      <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+    </svg>
+  );
+}
+
+export function LightbulbIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M9 18h6" />
+      <path d="M10 22h4" />
+      <path d="M12 2a7 7 0 0 0-4 12.74c.58.42.99 1.07 1 1.78L9 17h6l.02-.48c.01-.71.42-1.36 1-1.78A7 7 0 0 0 12 2Z" fill="#fef08a" fillOpacity="0.45" />
+    </svg>
+  );
+}
+
+export function FlipCameraIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5l2-2h6l2 2h1a2 2 0 0 1 2 2v4" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M18 14v4h4" />
+      <path d="M14.5 21a4.5 4.5 0 0 0 7.5-3" />
+      <path d="M22 18h-3.5" />
+    </svg>
+  );
+}
+
+export function DiceIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" className={className} aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4" fill="#fef9c3" fillOpacity="0.35" />
+      <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="16" cy="8" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="16" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="16" cy="16" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function SaveBackupIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
+      <path d="M17 21v-8H7v8" />
+      <path d="M7 3v5h8" />
+    </svg>
+  );
+}
+
+export function DownloadIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 3v12" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M4 19h16" />
+    </svg>
+  );
+}
+
+export function UploadIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 15V3" />
+      <path d="M7 8l5-5 5 5" />
+      <path d="M4 19h16" />
+    </svg>
+  );
 }

@@ -5,7 +5,7 @@ import { geminiApiPlugin } from './server/geminiMiddleware';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiKey = env.GEMINI_API_KEY || process.env.GEMINI_API_KEY || '';
-  const model = env.GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = env.GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-3.5-flash';
   const vertexaiFlag = env.GOOGLE_GENAI_USE_VERTEXAI || process.env.GOOGLE_GENAI_USE_VERTEXAI || '';
   const project =
     env.GOOGLE_CLOUD_PROJECT ||
