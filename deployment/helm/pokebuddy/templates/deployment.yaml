@@ -16,6 +16,8 @@ spec:
       annotations:
         {{- if eq (include "pokebuddy.createSecret" .) "true" }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- else if eq (include "pokebuddy.createRedisSecret" .) "true" }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -72,6 +74,42 @@ spec:
                 secretKeyRef:
                   name: {{ include "pokebuddy.secretName" . }}
                   key: {{ .Values.gemini.apiKey.existingSecretKey }}
+            {{- end }}
+            {{- if .Values.redis.enabled }}
+            - name: REDIS_ENABLED
+              value: "true"
+            - name: REDIS_MODE
+              value: {{ .Values.redis.mode | quote }}
+            {{- if eq .Values.redis.mode "sentinel" }}
+            - name: REDIS_SENTINELS
+              value: {{ required "redis.sentinels is required when redis.mode is sentinel" .Values.redis.sentinels | quote }}
+            - name: REDIS_MASTER_NAME
+              value: {{ .Values.redis.masterName | quote }}
+            {{- else }}
+            - name: REDIS_URL
+              value: {{ required "redis.url is required when redis.mode is standalone" .Values.redis.url | quote }}
+            {{- end }}
+            - name: REDIS_DB
+              value: {{ .Values.redis.db | quote }}
+            - name: REDIS_KEY_PREFIX
+              value: {{ .Values.redis.keyPrefix | quote }}
+            - name: REDIS_ASSET_TTL_SEC
+              value: {{ .Values.redis.assetCacheTtlSec | quote }}
+            - name: GEMINI_RATE_LIMIT_PER_MIN
+              value: {{ .Values.redis.rateLimitPerMin | quote }}
+            - name: GEMINI_SCAN_CACHE_TTL_SEC
+              value: {{ .Values.redis.scanCacheTtlSec | quote }}
+            {{- if or (not (empty .Values.redis.password.existingSecret)) (not (empty .Values.redis.password.value)) }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pokebuddy.redisSecretName" . }}
+                  key: {{ .Values.redis.password.existingSecretKey }}
+            {{- end }}
+            {{- if not (empty .Values.redis.adminToken) }}
+            - name: ADMIN_TOKEN
+              value: {{ .Values.redis.adminToken | quote }}
+            {{- end }}
             {{- end }}
           startupProbe:
             httpGet:

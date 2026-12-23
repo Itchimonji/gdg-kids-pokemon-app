@@ -156,6 +156,12 @@ export function PokedexView({
   const [filtersForcedOpen, setFiltersForcedOpen] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
   const releaseMicDuckRef = useRef<(() => void) | null>(null);
+  const micPressStartRef = useRef<number>(0);
+  const startedOnPressRef = useRef<boolean>(false);
+  const handledByPointerRef = useRef<boolean>(false);
+  const latestInterimRef = useRef<string>('');
+  const receivedFinalRef = useRef<boolean>(false);
+  const stopFallbackTimerRef = useRef<number | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const controlsCardRef = useRef<HTMLElement | null>(null);
@@ -358,6 +364,10 @@ export function PokedexView({
 
   useEffect(() => {
     return () => {
+      if (stopFallbackTimerRef.current !== null) {
+        window.clearTimeout(stopFallbackTimerRef.current);
+        stopFallbackTimerRef.current = null;
+      }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort?.();
@@ -392,8 +402,14 @@ export function PokedexView({
   }, [remaining]);
 
   const releaseVoiceSession = () => {
+    if (stopFallbackTimerRef.current !== null) {
+      window.clearTimeout(stopFallbackTimerRef.current);
+      stopFallbackTimerRef.current = null;
+    }
     setIsListening(false);
     setInterimTranscript('');
+    latestInterimRef.current = '';
+    receivedFinalRef.current = false;
     if (releaseMicDuckRef.current) {
       releaseMicDuckRef.current();
       releaseMicDuckRef.current = null;
@@ -419,23 +435,36 @@ export function PokedexView({
     setVisibleCount(PAGE_SIZE);
   };
 
-  const handleVoiceSearch = () => {
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) return;
-
-    if (isListening && recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // Ignore stop errors
-      }
+  const stopVoiceListening = () => {
+    const rec = recognitionRef.current;
+    if (!rec) {
       releaseVoiceSession();
       return;
     }
+    try {
+      rec.stop();
+    } catch {
+      releaseVoiceSession();
+      return;
+    }
+    if (stopFallbackTimerRef.current !== null) {
+      window.clearTimeout(stopFallbackTimerRef.current);
+    }
+    stopFallbackTimerRef.current = window.setTimeout(() => {
+      stopFallbackTimerRef.current = null;
+      releaseVoiceSession();
+    }, 1500);
+  };
+
+  const startVoiceListening = () => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor || recognitionRef.current) return;
 
     playClickSound(soundEnabled);
     setVoiceError(null);
     setInterimTranscript('');
+    latestInterimRef.current = '';
+    receivedFinalRef.current = false;
 
     const recognition = new Ctor();
     recognition.lang = lang === 'de' ? 'de-DE' : 'en-US';
@@ -462,6 +491,8 @@ export function PokedexView({
       }
 
       if (finalAlternatives.length > 0) {
+        receivedFinalRef.current = true;
+        latestInterimRef.current = '';
         const resolved = resolveSpokenPokemonQuery(finalAlternatives, pokemonList, lang);
         setInterimTranscript('');
         if (resolved.query) {
@@ -471,6 +502,7 @@ export function PokedexView({
           playFoundSound(soundEnabled);
         }
       } else if (latestInterim) {
+        latestInterimRef.current = latestInterim;
         setInterimTranscript(latestInterim);
       }
     };
@@ -479,13 +511,26 @@ export function PokedexView({
       const code = event?.error;
       if (code === 'not-allowed' || code === 'service-not-allowed') {
         setVoiceError(t.voiceDeniedHint);
-      } else if (code === 'no-speech') {
+      } else if (code === 'no-speech' && !latestInterimRef.current) {
         setVoiceError(t.voiceNoSpeechHint);
       }
       releaseVoiceSession();
     };
 
     recognition.onend = () => {
+      if (!receivedFinalRef.current && latestInterimRef.current) {
+        const resolved = resolveSpokenPokemonQuery(
+          [latestInterimRef.current],
+          pokemonList,
+          lang,
+        );
+        if (resolved.query) {
+          setQuery(resolved.query);
+          setVisibleCount(PAGE_SIZE);
+          setVoiceError(null);
+          playFoundSound(soundEnabled);
+        }
+      }
       releaseVoiceSession();
     };
 
@@ -499,6 +544,52 @@ export function PokedexView({
       recognition.start();
     } catch {
       releaseVoiceSession();
+    }
+  };
+
+  const handleMicPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!voiceSupported) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    handledByPointerRef.current = true;
+    micPressStartRef.current = Date.now();
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors
+    }
+    if (!isListening && !recognitionRef.current) {
+      startedOnPressRef.current = true;
+      startVoiceListening();
+    } else {
+      startedOnPressRef.current = false;
+    }
+  };
+
+  const handleMicPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!voiceSupported) return;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore pointer capture errors
+    }
+    const holdMs = Date.now() - micPressStartRef.current;
+    if (!startedOnPressRef.current || holdMs >= 350) {
+      stopVoiceListening();
+    }
+  };
+
+  const handleMicClick = () => {
+    if (handledByPointerRef.current) {
+      handledByPointerRef.current = false;
+      return;
+    }
+    if (!voiceSupported) return;
+    if (isListening || recognitionRef.current) {
+      stopVoiceListening();
+    } else {
+      startVoiceListening();
     }
   };
 
@@ -624,31 +715,38 @@ export function PokedexView({
               placeholder={isListening ? t.voiceListening : t.searchPlaceholder}
               aria-label={t.searchPlaceholder}
             />
-            {query.length > 0 && !isListening && (
+            {hasActiveFilters && !isListening && (
               <button
                 type="button"
                 className="search-clear-btn"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleResetPage(() => setQuery(''), true)}
-                aria-label={t.clearSearchLabel}
-                title={t.clearSearchLabel}
+                onClick={handleClearAll}
+                aria-label={t.clearAllBtn}
+                title={t.clearAllBtn}
               >
-                ×
+                <svg
+                  viewBox="0 0 16 16"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 4l8 8M12 4l-8 8" />
+                </svg>
               </button>
             )}
           </div>
           <button
             type="button"
-            className="clear-all-btn"
-            onClick={handleClearAll}
-            disabled={!hasActiveFilters}
-          >
-            {t.clearAllBtn}
-          </button>
-          <button
-            type="button"
             className={`voice-search-btn ${isListening ? 'listening' : ''}`}
-            onClick={handleVoiceSearch}
+            onPointerDown={handleMicPointerDown}
+            onPointerUp={handleMicPointerUp}
+            onPointerCancel={handleMicPointerUp}
+            onClick={handleMicClick}
+            onContextMenu={(e) => e.preventDefault()}
             disabled={!voiceSupported}
             title={voiceSupported ? t.voiceSearchLabel : t.voiceNotSupported}
             aria-label={voiceSupported ? t.voiceSearchLabel : t.voiceNotSupported}

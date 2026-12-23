@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extractTraceFields, log } from './logger.js';
+import type { RedisBackend } from './redisClient.js';
 
 export interface AssetProxyOptions {
   maxEntries?: number;
@@ -11,6 +12,9 @@ export interface AssetProxyOptions {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
   project?: string;
+  redis?: RedisBackend;
+  redisAssetTtlSec?: number;
+  redisNegativeTtlSec?: number;
 }
 
 interface CacheEntry {
@@ -40,7 +44,39 @@ const DEFAULT_MAX_CONCURRENT_FETCHES = 8;
 const DEFAULT_NEGATIVE_CACHE_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_NEGATIVE_ENTRIES = 512;
 const DEFAULT_TIMEOUT_MS = 8_000;
+const DEFAULT_REDIS_ASSET_TTL_SEC = 7 * 24 * 60 * 60;
+const DEFAULT_REDIS_NEGATIVE_TTL_SEC = 5 * 60;
 const USER_AGENT = 'PokeBuddy/1.0';
+
+function packCacheEntry(entry: CacheEntry): Buffer {
+  const meta = Buffer.from(
+    JSON.stringify({ contentType: entry.contentType, etag: entry.etag }),
+    'utf8',
+  );
+  const header = Buffer.allocUnsafe(4);
+  header.writeUInt32BE(meta.byteLength, 0);
+  return Buffer.concat([header, meta, entry.body]);
+}
+
+function unpackCacheEntry(raw: Buffer | null): CacheEntry | null {
+  if (!raw || raw.byteLength < 6) return null;
+  const metaLen = raw.readUInt32BE(0);
+  if (metaLen === 0 || 4 + metaLen >= raw.byteLength) return null;
+  try {
+    const meta = JSON.parse(raw.subarray(4, 4 + metaLen).toString('utf8')) as {
+      contentType?: string;
+      etag?: string;
+    };
+    if (typeof meta.contentType !== 'string' || typeof meta.etag !== 'string') return null;
+    return {
+      contentType: meta.contentType,
+      etag: meta.etag,
+      body: raw.subarray(4 + metaLen),
+    };
+  } catch {
+    return null;
+  }
+}
 
 const SPRITE_VARIANTS: Record<string, (id: string) => { primary: string; fallback: string }> = {
   artwork: (id) => ({
@@ -206,6 +242,14 @@ export function createAssetProxyHandler(
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const fetchFn = options.fetchImpl ?? fetch;
   const project = options.project;
+  const redis = options.redis;
+  const parsedRedisAssetTtl = Number(process.env.REDIS_ASSET_TTL_SEC);
+  const redisAssetTtlSec =
+    options.redisAssetTtlSec ??
+    (Number.isFinite(parsedRedisAssetTtl) && parsedRedisAssetTtl > 0
+      ? Math.floor(parsedRedisAssetTtl)
+      : DEFAULT_REDIS_ASSET_TTL_SEC);
+  const redisNegativeTtlSec = options.redisNegativeTtlSec ?? DEFAULT_REDIS_NEGATIVE_TTL_SEC;
 
   const cache = new Map<string, CacheEntry>();
   const notFoundCache = new Map<string, number>();
@@ -426,13 +470,34 @@ export function createAssetProxyHandler(
     const headOnly = method === 'HEAD';
     const cached = getCached(resolved.cacheKey);
     if (cached) {
+      if (canWriteResponse(res)) res.setHeader('X-Cache', 'HIT-L1');
       sendAsset(req, res, cached, headOnly);
       return true;
     }
 
     if (isNegativeCached(resolved.cacheKey)) {
+      if (canWriteResponse(res)) res.setHeader('X-Cache', 'HIT-L1-404');
       sendNotFound(res);
       return true;
+    }
+
+    if (redis?.isReady()) {
+      const negHit = await redis.get(`asset:404:${resolved.cacheKey}`);
+      if (negHit === '1') {
+        setNegativeCached(resolved.cacheKey);
+        if (canWriteResponse(res)) res.setHeader('X-Cache', 'HIT-REDIS-404');
+        sendNotFound(res);
+        return true;
+      }
+
+      const redisPacked = await redis.getBuffer(`asset:bin:${resolved.cacheKey}`);
+      const redisEntry = unpackCacheEntry(redisPacked);
+      if (redisEntry) {
+        setCached(resolved.cacheKey, redisEntry);
+        if (canWriteResponse(res)) res.setHeader('X-Cache', 'HIT-REDIS');
+        sendAsset(req, res, redisEntry, headOnly);
+        return true;
+      }
     }
 
     let pending = inFlight.get(resolved.cacheKey);
@@ -440,8 +505,18 @@ export function createAssetProxyHandler(
       pending = fetchWithFallback(resolved, req, urlPath).then((outcome) => {
         if (outcome.kind === 'ok') {
           setCached(resolved.cacheKey, outcome.entry);
+          if (redis?.isReady() && outcome.entry.body.byteLength <= maxSingleEntryBytes) {
+            void redis.setBuffer(
+              `asset:bin:${resolved.cacheKey}`,
+              packCacheEntry(outcome.entry),
+              redisAssetTtlSec,
+            );
+          }
         } else if (outcome.kind === 'not-found') {
           setNegativeCached(resolved.cacheKey);
+          if (redis?.isReady()) {
+            void redis.set(`asset:404:${resolved.cacheKey}`, '1', redisNegativeTtlSec);
+          }
         }
         return outcome;
       }).finally(() => {
@@ -456,6 +531,7 @@ export function createAssetProxyHandler(
     }
 
     if (outcome.kind === 'ok') {
+      res.setHeader('X-Cache', 'MISS');
       sendAsset(req, res, outcome.entry, headOnly);
     } else if (outcome.kind === 'not-found') {
       sendNotFound(res);

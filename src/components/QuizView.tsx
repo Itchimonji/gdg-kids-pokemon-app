@@ -14,6 +14,7 @@ import {
   playMissSound,
   speakPokemonName,
   speakSequence,
+  speakText,
   stopSpeaking,
 } from '../utils/sound';
 import {
@@ -109,12 +110,14 @@ export function QuizView({
   const [streak, setStreak] = useState(0);
   const [wrongKeys, setWrongKeys] = useState<string[]>([]);
   const [solved, setSolved] = useState(false);
-  const [hintUsed, setHintUsed] = useState(false);
+  const [hintLevel, setHintLevel] = useState(0);
+  const [eliminatedKeys, setEliminatedKeys] = useState<string[]>([]);
   const [streakRewardLevel, setStreakRewardLevel] = useState<number | null>(null);
   const [isReadingAll, setIsReadingAll] = useState(false);
   const [readingChoiceKey, setReadingChoiceKey] = useState<string | null>(null);
   const speakTimerRef = useRef<number | null>(null);
   const cancelReadAllRef = useRef<(() => void) | null>(null);
+  const stageCardRef = useRef<HTMLElement | null>(null);
 
   const stopReadAll = useCallback(() => {
     if (cancelReadAllRef.current) {
@@ -146,7 +149,8 @@ export function QuizView({
       setRound(buildQuizRound(nextPool, nextMode, prevTargetId));
       setWrongKeys([]);
       setSolved(false);
-      setHintUsed(false);
+      setHintLevel(0);
+      setEliminatedKeys([]);
       setStreakRewardLevel(null);
     },
     [stopReadAll],
@@ -184,6 +188,39 @@ export function QuizView({
     mode === 'silhouette' ? t.quizQuestionSilhouette : t.quizQuestionType;
 
   const targetName = getPokemonDisplayName(round.target, lang);
+  const maxHints = mode === 'silhouette' ? 3 : 2;
+  const hintsLeft = Math.max(0, maxHints - hintLevel);
+
+  const eliminateOneWrongChoice = () => {
+    const allWrong =
+      mode === 'type'
+        ? round.typeOptions.filter((typeKey) => typeKey !== round.correctType)
+        : round.pokemonOptions
+            .filter((opt) => opt.id !== round.target.id)
+            .map((opt) => String(opt.id));
+    const remainingWrong = allWrong.filter(
+      (k) => !wrongKeys.includes(k) && !eliminatedKeys.includes(k),
+    );
+    if (remainingWrong.length < 2) return;
+    const pick = remainingWrong[Math.floor(Math.random() * remainingWrong.length)];
+    if (pick) {
+      setEliminatedKeys((prev) => [...prev, pick]);
+    }
+  };
+
+  const handleUseTip = () => {
+    if (solved || hintLevel >= maxHints) return;
+    playClickSound(soundEnabled);
+    const nextLevel = hintLevel + 1;
+    setHintLevel(nextLevel);
+    if (mode === 'silhouette') {
+      if (nextLevel === 2 || nextLevel === 3) {
+        eliminateOneWrongChoice();
+      }
+    } else {
+      eliminateOneWrongChoice();
+    }
+  };
 
   const handleReadAll = () => {
     if (isReadingAll) {
@@ -202,13 +239,16 @@ export function QuizView({
     const answerItems =
       mode === 'type'
         ? round.typeOptions
-            .filter((typeKey) => !wrongKeys.includes(typeKey))
+            .filter((typeKey) => !wrongKeys.includes(typeKey) && !eliminatedKeys.includes(typeKey))
             .map((typeKey, idx) => ({
               id: typeKey,
               text: `${idx + 1}: ${getTypeLabel(typeKey, lang)}`,
             }))
         : round.pokemonOptions
-            .filter((opt) => !wrongKeys.includes(String(opt.id)))
+            .filter((opt) => {
+              const key = String(opt.id);
+              return !wrongKeys.includes(key) && !eliminatedKeys.includes(key);
+            })
             .map((opt, idx) => ({
               id: String(opt.id),
               text: `${idx + 1}: ${getPokemonDisplayName(opt, lang)}`,
@@ -228,7 +268,7 @@ export function QuizView({
   };
 
   const handleGuess = (key: string, isCorrect: boolean) => {
-    if (solved || wrongKeys.includes(key)) return;
+    if (solved || wrongKeys.includes(key) || eliminatedKeys.includes(key)) return;
     stopReadAll();
 
     if (!isCorrect) {
@@ -243,6 +283,7 @@ export function QuizView({
     setStreak(nextStreak);
     onDiscovered(round.target.id);
     onQuizWin(nextStreak);
+    stageCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
     if (nextStreak > 0 && nextStreak % 5 === 0) {
       playLevelUpSound(soundEnabled);
@@ -330,7 +371,7 @@ export function QuizView({
       </section>
 
       <div className="quiz-main-grid">
-        <section className={`quiz-stage-card ${solved ? 'is-solved' : ''}`}>
+        <section ref={stageCardRef} className={`quiz-stage-card ${solved ? 'is-solved' : ''}`}>
           <div className="quiz-question-row">
             <h3 className={`quiz-question-text ${readingChoiceKey === 'question' ? 'is-reading' : ''}`}>
               {questionText}
@@ -353,12 +394,31 @@ export function QuizView({
           </div>
 
           <div className="quiz-visual-stage">
-            <div className={`quiz-artwork-wrap ${mode === 'silhouette' && !solved ? 'shadow-burst' : ''}`}>
+            <div
+              className={`quiz-artwork-wrap ${
+                mode === 'silhouette' && !solved
+                  ? 'shadow-burst'
+                  : solved
+                    ? 'just-revealed'
+                    : ''
+              }`}
+            >
+              {solved && (
+                <>
+                  <div className="quiz-reveal-rays" aria-hidden="true" />
+                  <SparkleIcon className="quiz-reveal-sparkle s1" />
+                  <SparkleIcon className="quiz-reveal-sparkle s2" />
+                  <SparkleIcon className="quiz-reveal-sparkle s3" />
+                  <SparkleIcon className="quiz-reveal-sparkle s4" />
+                </>
+              )}
               <PokemonArtwork
                 id={round.target.id}
                 name={mode === 'silhouette' && !solved ? '?' : targetName}
                 className={`quiz-artwork ${
-                  mode === 'silhouette' && !solved ? 'is-silhouette' : 'revealed'
+                  mode === 'silhouette' && !solved
+                    ? `is-silhouette ${hintLevel >= 3 ? 'hint-peek' : ''}`
+                    : 'revealed'
                 }`}
               />
             </div>
@@ -370,19 +430,27 @@ export function QuizView({
               </div>
             )}
 
+            {solved && round.target.types.length > 0 && (
+              <div className="quiz-target-types">
+                {round.target.types.map((type) => (
+                  <TypeChip key={type} type={type} lang={lang} size="sm" />
+                ))}
+              </div>
+            )}
+
             <div className="quiz-clue-row">
-              {!solved && mode === 'silhouette' && (
+              {!solved && (
                 <button
                   type="button"
                   className="speak-btn quiz-hint-btn"
-                  onClick={() => {
-                    playClickSound(soundEnabled);
-                    setHintUsed(true);
-                  }}
-                  disabled={hintUsed}
+                  onClick={handleUseTip}
+                  disabled={hintsLeft === 0}
                 >
                   <LightbulbIcon className="inline-icon" />
                   <span>{t.quizHintBtn}</span>
+                  <span className="quiz-hint-count" aria-hidden="true">
+                    {hintsLeft}
+                  </span>
                 </button>
               )}
               {(solved || mode === 'type') && (
@@ -398,12 +466,47 @@ export function QuizView({
               )}
             </div>
 
-            {hintUsed && !solved && mode === 'silhouette' && (
-              <div className="quiz-hint-chips" role="status" aria-live="polite">
-                <span className="quiz-hint-label">{t.quizHintRevealed}</span>
-                {round.target.types.map((type) => (
-                  <TypeChip key={type} type={type} lang={lang} size="sm" />
-                ))}
+            {!solved && hintLevel > 0 && (
+              <div className="quiz-hints-stack" role="status" aria-live="polite">
+                {mode === 'silhouette' && hintLevel >= 1 && (
+                  <div className="quiz-hint-chips">
+                    <span className="quiz-hint-label">{t.quizHintRevealed}</span>
+                    {round.target.types.map((type) => (
+                      <TypeChip key={type} type={type} lang={lang} size="sm" />
+                    ))}
+                    <span className="type-pill" style={{ backgroundColor: '#475569' }}>
+                      {t.generationLabel(round.target.generation)}
+                    </span>
+                  </div>
+                )}
+                {mode === 'silhouette' && hintLevel >= 2 && (
+                  <button
+                    type="button"
+                    className="quiz-hint-pill letter"
+                    onClick={() =>
+                      speakText(
+                        t.quizTipLetter(targetName.charAt(0).toUpperCase(), targetName.length),
+                        lang,
+                        soundEnabled,
+                      )
+                    }
+                    disabled={!soundEnabled}
+                  >
+                    <SpeakerIcon muted={!soundEnabled} className="inline-icon" />
+                    <span>
+                      {t.quizTipLetter(targetName.charAt(0).toUpperCase(), targetName.length)}
+                    </span>
+                  </button>
+                )}
+                {mode === 'silhouette' && hintLevel >= 3 && (
+                  <span className="quiz-hint-pill peek">
+                    <SparkleIcon className="tiny-sparkle" />
+                    <span>{t.quizTipPeek}</span>
+                  </span>
+                )}
+                {mode === 'type' && hintLevel >= 1 && (
+                  <span className="quiz-hint-pill elim">{t.quizTipEliminated}</span>
+                )}
               </div>
             )}
           </div>
@@ -436,7 +539,7 @@ export function QuizView({
                   onClick={() => onFeedPokemon(round.target.id)}
                 >
                   <FeedTabIcon className="btn-inline-icon" />
-                  <span>{t.feedThisPokemon}</span>
+                  <span>{t.tabFeed}</span>
                 </button>
                 <button
                   type="button"
@@ -463,6 +566,7 @@ export function QuizView({
               round.typeOptions.map((typeKey) => {
                 const isCorrect = typeKey === round.correctType;
                 const isWrong = wrongKeys.includes(typeKey);
+                const isEliminated = eliminatedKeys.includes(typeKey);
                 const label = getTypeLabel(typeKey, lang);
                 return (
                   <button
@@ -470,12 +574,12 @@ export function QuizView({
                     type="button"
                     className={`quiz-type-btn ${solved && isCorrect ? 'correct' : ''} ${
                       isWrong ? 'wrong' : ''
-                    } ${solved && !isCorrect ? 'dimmed' : ''} ${
-                      readingChoiceKey === typeKey ? 'is-reading' : ''
-                    }`}
+                    } ${isEliminated ? 'eliminated' : ''} ${
+                      solved && !isCorrect ? 'dimmed' : ''
+                    } ${readingChoiceKey === typeKey ? 'is-reading' : ''}`}
                     style={{ backgroundColor: TYPE_COLORS[typeKey] || '#64748b' }}
                     onClick={() => handleGuess(typeKey, isCorrect)}
-                    disabled={solved || isWrong}
+                    disabled={solved || isWrong || isEliminated}
                   >
                     <PokemonTypeIcon type={typeKey} className="quiz-type-btn-icon" />
                     <span>{label}</span>
@@ -489,17 +593,18 @@ export function QuizView({
                 const optionName = getPokemonDisplayName(option, lang);
                 const isCorrect = option.id === round.target.id;
                 const isWrong = wrongKeys.includes(key);
+                const isEliminated = eliminatedKeys.includes(key);
                 return (
                   <div key={option.id} className="quiz-choice-wrap">
                     <button
                       type="button"
                       className={`quiz-name-btn ${solved && isCorrect ? 'correct' : ''} ${
                         isWrong ? 'wrong' : ''
-                      } ${solved && !isCorrect ? 'dimmed' : ''} ${
-                        readingChoiceKey === key ? 'is-reading' : ''
-                      }`}
+                      } ${isEliminated ? 'eliminated' : ''} ${
+                        solved && !isCorrect ? 'dimmed' : ''
+                      } ${readingChoiceKey === key ? 'is-reading' : ''}`}
                       onClick={() => handleGuess(key, isCorrect)}
-                      disabled={solved || isWrong}
+                      disabled={solved || isWrong || isEliminated}
                     >
                       <span className="quiz-choice-dex">{formatDexNumber(option.id)}</span>
                       <span className="quiz-choice-name">{optionName}</span>

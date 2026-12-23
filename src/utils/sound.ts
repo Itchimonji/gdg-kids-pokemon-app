@@ -274,6 +274,28 @@ export function playOrnamentSound(enabled: boolean): void {
   playTone(1760, 0.22, 0.05, 'triangle', 0.06);
 }
 
+export function playMazeStepSound(enabled: boolean): void {
+  if (!enabled) return;
+  playTone(430, 0.045, 0, 'sine', 0.038);
+}
+
+export function playMazeBumpSound(enabled: boolean): void {
+  if (!enabled) return;
+  playSlideTone(190, 115, 0.09, 0, 'triangle', 0.06);
+}
+
+export function playMazeBerrySound(enabled: boolean): void {
+  if (!enabled) return;
+  playTone(783.99, 0.08, 0, 'sine', 0.065);
+  playTone(1046.5, 0.13, 0.055, 'triangle', 0.07);
+}
+
+export function playMazeTrapSound(enabled: boolean): void {
+  if (!enabled) return;
+  playSlideTone(520, 260, 0.14, 0, 'sawtooth', 0.055);
+  playSlideTone(310, 120, 0.22, 0.12, 'triangle', 0.085);
+}
+
 export type CryMood = 'normal' | 'happy' | 'playful' | 'cozy' | 'sad';
 
 export interface PokemonCryOptions {

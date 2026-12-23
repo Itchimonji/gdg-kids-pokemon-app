@@ -1,5 +1,15 @@
 export type Lang = 'en' | 'de';
-export type Tab = 'feed' | 'scan' | 'pokedex' | 'quiz' | 'holiday';
+export type Tab = 'feed' | 'scan' | 'pokedex' | 'play';
+export type PlayActivity =
+  | 'hub'
+  | 'quiz'
+  | 'seasonal'
+  | 'memory'
+  | 'badges'
+  | 'battle'
+  | 'story'
+  | 'draw'
+  | 'gifts';
 export type QuizMode = 'silhouette' | 'type';
 
 export type TreeOrnamentKind =
@@ -97,4 +107,64 @@ export interface HealthResponse {
   geminiConfigured: boolean;
   authMode?: 'vertexai' | 'api-key' | 'none';
   model: string;
+  redis?: {
+    enabled: boolean;
+    mode: string;
+    connected: boolean;
+    latencyMs?: number;
+  };
+}
+
+export type SeasonalFlagValue = 'auto' | 'advent' | 'tree' | 'labyrinth';
+
+export interface LeaderboardEntry {
+  rank: number;
+  playerId: string;
+  nickname: string;
+  avatarPokemonId: number;
+  score: number;
+}
+
+export interface LeaderboardResponse {
+  enabled: boolean;
+  level: number;
+  quizStreak: LeaderboardEntry[];
+  labyrinthLevel: LeaderboardEntry[];
+  labyrinthSteps: LeaderboardEntry[];
+  memoryFlips: LeaderboardEntry[];
+}
+
+export interface StoryChoice {
+  icon: string;
+  labelEn: string;
+  labelDe: string;
+}
+
+export interface StoryChapterResponse {
+  titleEn: string;
+  titleDe: string;
+  textEn: string;
+  textDe: string;
+  choices: StoryChoice[];
+  isEnding: boolean;
+  isFallback?: boolean;
+}
+
+export interface DrawingJudgeResponse {
+  guessedNameEn: string;
+  guessedNameDe: string;
+  pokemonId: number | null;
+  praiseEn: string;
+  praiseDe: string;
+  stars: number;
+  isFallback?: boolean;
+}
+
+export interface GiftItem {
+  id: string;
+  fromName: string;
+  kind: 'pokemon' | 'treat';
+  pokemonId?: number;
+  treatId?: string;
+  sentAt: string;
 }

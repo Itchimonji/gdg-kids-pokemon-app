@@ -48,7 +48,26 @@ helm upgrade --install pokebuddy ./deployment/helm/pokebuddy \
   --set serviceAccount.annotations."iam\.gke\.io/gcp-service-account"="pokebuddy-sa@YOUR_PROJECT_ID.iam.gserviceaccount.com"
 ```
 
-Optional features in `values.yaml`: TLS `ingress`, `autoscaling` (HPA), `podDisruptionBudget`, and `networkPolicy`.
+Optional features in `values.yaml`: TLS `ingress`, `autoscaling` (HPA), `podDisruptionBudget`, `networkPolicy` (incl. optional `allowRedisEgress` on TCP `6379`/`26379`), and `redis` (`standalone` or `sentinel` mode):
+
+```bash
+# Redis Standalone
+helm upgrade --install pokebuddy ./deployment/helm/pokebuddy \
+  --namespace pokebuddy --create-namespace \
+  --set redis.enabled=true \
+  --set redis.mode=standalone \
+  --set redis.url="redis://10.8.192.13:6379" \
+  --set networkPolicy.allowRedisEgress=true
+
+# Redis Sentinel
+helm upgrade --install pokebuddy ./deployment/helm/pokebuddy \
+  --namespace pokebuddy --create-namespace \
+  --set redis.enabled=true \
+  --set redis.mode=sentinel \
+  --set redis.sentinels="10.8.192.13:26379" \
+  --set redis.masterName=mymaster \
+  --set networkPolicy.allowRedisEgress=true
+```
 
 ## Option 2: Authenticated Google Cloud Run (`deployment/terraform/cloud-run`)
 

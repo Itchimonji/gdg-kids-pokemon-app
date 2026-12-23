@@ -922,3 +922,325 @@ export function UploadIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function LabyrinthTabIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <rect x="4" y="4" width="28" height="28" rx="6" fill="#15803d" stroke="#14532d" strokeWidth="1.8" />
+      <path
+        d="M10 10h16v6h-10v4h10v6H10v-6h4v-4h-4Z"
+        fill="#ecfdf5"
+        stroke="#bbf7d0"
+        strokeWidth="0.6"
+      />
+      <circle cx="12" cy="12.5" r="2.2" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="0.9" />
+      <path
+        d="M12 12.5h11v4h-10v4h10v3"
+        fill="none"
+        stroke="#facc15"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray="2 2.2"
+      />
+      <path
+        d="M23.5 21.5l1.1 2.2 2.4.3-1.7 1.7.4 2.4-2.2-1.2-2.2 1.2.4-2.4-1.7-1.7 2.4-.3 1.1-2.2Z"
+        fill="#facc15"
+        stroke="#a16207"
+        strokeWidth="0.8"
+      />
+    </svg>
+  );
+}
+
+export function MazeExitIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <circle cx="20" cy="20" r="16" fill="#fef08a" opacity="0.45" />
+      <path
+        d="M20 4.5l4.4 9.2 10.1 1.4-7.3 7.1 1.7 10.1L20 27.6l-8.9 4.7 1.7-10.1-7.3-7.1 10.1-1.4L20 4.5Z"
+        fill="#facc15"
+        stroke="#b45309"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="20" cy="20" r="4" fill="#fffbeb" />
+    </svg>
+  );
+}
+
+export function MazeBerryIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <path d="M18 9c2-4 6-4.5 7.5-2-1.5 3-5.2 4-7.5 2Z" fill="#16a34a" />
+      <path d="M18 9c-2-4-6-4.5-7.5-2 1.5 3 5.2 4 7.5 2Z" fill="#22c55e" />
+      <circle cx="18" cy="20.5" r="9.5" fill="#ec4899" stroke="#9d174d" strokeWidth="1.6" />
+      <circle cx="14.5" cy="17" r="2.6" fill="#fbcfe8" opacity="0.9" />
+      <path d="M27.5 7.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z" fill="#facc15" />
+    </svg>
+  );
+}
+
+export function MazeTrapIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      {/* Ground shadow under black podium */}
+      <ellipse cx="18" cy="31.5" rx="12.5" ry="2.6" fill="#09090b" opacity="0.38" />
+      {/* Black stepped podium / pedestal */}
+      <rect x="6.5" y="25.5" width="23" height="5.5" rx="1.8" fill="#09090b" stroke="#000000" strokeWidth="1" />
+      <rect x="9.5" y="21.5" width="17" height="5" rx="1.4" fill="#18181b" stroke="#09090b" strokeWidth="1" />
+      <rect x="8.5" y="20.5" width="19" height="2.4" rx="1.2" fill="#27272a" stroke="#09090b" strokeWidth="0.9" />
+      <line x1="10.5" y1="21.3" x2="25.5" y2="21.3" stroke="#52525b" strokeWidth="0.9" strokeLinecap="round" />
+      {/* Berry perched on top of the black podium */}
+      <path d="M18 6.5c1.8-3.2 5-3.6 6.2-1.6-1.2 2.4-4.2 3.2-6.2 1.6Z" fill="#16a34a" />
+      <path d="M18 6.5c-1.8-3.2-5-3.6-6.2-1.6 1.2 2.4 4.2 3.2 6.2 1.6Z" fill="#22c55e" />
+      <circle cx="18" cy="14" r="7.2" fill="#ec4899" stroke="#9d174d" strokeWidth="1.4" />
+      <circle cx="15.3" cy="11.5" r="2" fill="#fbcfe8" opacity="0.9" />
+    </svg>
+  );
+}
+
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="6.8" />
+      <path d="m20 20-4-4" />
+    </svg>
+  );
+}
+
+export function HedgeTileSvg({
+  variant,
+  openTop,
+  openBottom,
+  openLeft,
+  openRight,
+  bloom,
+  className,
+}: {
+  variant: number;
+  openTop: boolean;
+  openBottom: boolean;
+  openLeft: boolean;
+  openRight: boolean;
+  bloom: boolean;
+  className?: string;
+}) {
+  const v = ((variant % 4) + 4) % 4;
+  const shiftX = v === 1 ? 2 : v === 2 ? -2 : v === 3 ? 1 : 0;
+  const shiftY = v === 1 ? -1 : v === 2 ? 1.5 : v === 3 ? 1 : 0;
+
+  return (
+    <svg
+      viewBox="0 0 40 40"
+      preserveAspectRatio="none"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Seamless deep forest base */}
+      <rect width="40" height="40" fill="#15803d" />
+
+      {/* Deep foliage canopy pockets */}
+      <circle cx={10 + shiftX} cy={12 + shiftY} r="10.5" fill="#166534" />
+      <circle cx={30 - shiftX} cy={15 - shiftY} r="11" fill="#166534" />
+      <circle cx={18 - shiftX} cy={27 + shiftY} r="11.5" fill="#14532d" />
+
+      {/* Mid-tone overlapping leaf clusters */}
+      <circle cx={11 + shiftX} cy={10 + shiftY} r="8.5" fill="#16a34a" />
+      <circle cx={29 - shiftX} cy={11 + shiftY} r="9" fill="#16a34a" />
+      <circle cx={21 + shiftX} cy={20 - shiftY} r="9.5" fill="#16a34a" />
+      <circle cx={10 - shiftX} cy={26 - shiftY} r="8" fill="#15803d" />
+      <circle cx={31 + shiftX} cy={26 + shiftY} r="8.2" fill="#15803d" />
+
+      {/* Sunlit leaf crowns */}
+      <ellipse cx={12 + shiftX} cy={8.5 + shiftY} rx="6" ry="4.4" fill="#22c55e" />
+      <ellipse cx={28 - shiftX} cy={9.5 + shiftY} rx="6.2" ry="4.6" fill="#22c55e" />
+      <ellipse cx={20 + shiftX} cy={18 - shiftY} rx="6.5" ry="4.2" fill="#22c55e" opacity="0.9" />
+      <path
+        d={`M${9 + shiftX} ${7.5 + shiftY} Q${12.5 + shiftX} ${4.8 + shiftY} ${16 + shiftX} ${7.5 + shiftY}`}
+        stroke="#4ade80"
+        strokeWidth="2"
+        strokeLinecap="round"
+        fill="none"
+        opacity="0.72"
+      />
+      <path
+        d={`M${24 - shiftX} ${8.5 + shiftY} Q${27.5 - shiftX} ${6 + shiftY} ${31 - shiftX} ${8.5 + shiftY}`}
+        stroke="#4ade80"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        fill="none"
+        opacity="0.68"
+      />
+
+      {/* Tall 3D front hedge skirt when exposed on the bottom */}
+      {openBottom && (
+        <g>
+          <rect x="0" y="29" width="40" height="11" fill="#0f5128" />
+          <path
+            d="M0 31 Q5 26 10 31 T20 31 T30 31 T40 31 V40 H0 Z"
+            fill="#14532d"
+          />
+          <rect x="0" y="36" width="40" height="4" fill="#052e16" opacity="0.72" />
+          <path
+            d="M4 33 Q7.5 31 11 33 M17 34 Q21 31.5 25 34 M30 33 Q33.5 31 37 33"
+            stroke="#166534"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            fill="none"
+          />
+        </g>
+      )}
+
+      {/* Sunlit crest along exposed top edge */}
+      {openTop && (
+        <path
+          d="M0 4.5 Q6 0.8 12 4.2 T26 4.2 T40 4.5 V0 H0 Z"
+          fill="#86efac"
+          opacity="0.45"
+        />
+      )}
+
+      {/* Subtle side contours for exposed vertical edges */}
+      {openLeft && (
+        <rect x="0" y="0" width="2.4" height="40" fill="#4ade80" opacity="0.22" />
+      )}
+      {openRight && (
+        <rect x="37.6" y="0" width="2.4" height="40" fill="#052e16" opacity="0.32" />
+      )}
+
+      {/* Tiny garden blossoms tucked into occasional hedges */}
+      {bloom && (
+        <g>
+          <circle cx={v % 2 === 0 ? 14 : 26} cy={v % 2 === 0 ? 14 : 16} r="2.2" fill={v === 0 ? '#fef08a' : '#fbcfe8'} />
+          <circle cx={v % 2 === 0 ? 14 : 26} cy={v % 2 === 0 ? 14 : 16} r="0.9" fill="#f59e0b" />
+          {v >= 2 && (
+            <>
+              <circle cx="11" cy="21" r="1.8" fill="#fef9c3" />
+              <circle cx="11" cy="21" r="0.7" fill="#eab308" />
+            </>
+          )}
+        </g>
+      )}
+    </svg>
+  );
+}
+
+export function PlayHubTabIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <rect x="4" y="8" width="28" height="20" rx="8" fill="#8b5cf6" stroke="#4c1d95" strokeWidth="1.8" />
+      <path d="M11 14v8M7 18h8" stroke="#fef08a" strokeWidth="2.8" strokeLinecap="round" />
+      <circle cx="24" cy="16" r="2.2" fill="#f472b6" />
+      <circle cx="27" cy="20" r="2.2" fill="#38bdf8" />
+    </svg>
+  );
+}
+
+export function MemoryIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <rect x="5" y="7" width="17" height="22" rx="4" fill="#3b82f6" stroke="#1e3a8a" strokeWidth="2" />
+      <rect x="18" y="11" width="17" height="22" rx="4" fill="#facc15" stroke="#a16207" strokeWidth="2" />
+      <circle cx="26.5" cy="22" r="4.5" fill="#ffffff" stroke="#a16207" strokeWidth="1.6" />
+      <path d="M22 22h9" stroke="#a16207" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+export function BadgeMedalIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path d="M12 5h16l-3 12H15L12 5Z" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.8" strokeLinejoin="round" />
+      <circle cx="20" cy="24" r="11" fill="#facc15" stroke="#a16207" strokeWidth="2.2" />
+      <path d="M20 17l2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7L20 17Z" fill="#fef9c3" stroke="#b45309" strokeWidth="1.2" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function BattleSwordIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path d="M9 31l16-16M25 15l5-8-8 5M14 22l4 4" stroke="#ef4444" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d="M31 31L15 15M15 15l-5-8 8 5M26 22l-4 4" stroke="#3b82f6" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  );
+}
+
+export function StoryBookIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path d="M6 10c6-2 11 0 14 3 3-3 8-5 14-3v20c-6-2-11 0-14 3-3-3-8-5-14-3V10Z" fill="#fef3c7" stroke="#b45309" strokeWidth="2" strokeLinejoin="round" />
+      <line x1="20" y1="13" x2="20" y2="33" stroke="#b45309" strokeWidth="2" />
+      <path d="M27 16l1.3 2.7 3 .4-2.1 2 .5 3-2.7-1.4-2.7 1.4.5-3-2.1-2 3-.4L27 16Z" fill="#f59e0b" />
+    </svg>
+  );
+}
+
+export function PaintBrushIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path d="M28 7l5 5-14 14-5-5L28 7Z" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M14 21c-4 1-6 4-6 9 5 0 8-2 9-6l-3-3Z" fill="#ec4899" stroke="#9d174d" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx="9" cy="12" r="2.2" fill="#facc15" />
+      <circle cx="31" cy="29" r="2.4" fill="#22c55e" />
+    </svg>
+  );
+}
+
+export function GiftBoxIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <rect x="7" y="16" width="26" height="17" rx="3" fill="#ef4444" stroke="#7f1d1d" strokeWidth="2" />
+      <rect x="17" y="16" width="6" height="17" fill="#facc15" />
+      <rect x="5" y="11" width="30" height="6" rx="2" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
+      <path d="M20 11c-3-6-9-6-8-1 1 2 5 2 8 1Zm0 0c3-6 9-6 8-1-1 2-5 2-8 1Z" fill="#facc15" stroke="#a16207" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function BackArrowIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M19 12H5" />
+      <path d="m11 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+export function DirectionArrowIcon({
+  dir,
+  className,
+}: {
+  dir: 'up' | 'down' | 'left' | 'right';
+  className?: string;
+}) {
+  const rotation =
+    dir === 'up' ? '0' : dir === 'right' ? '90' : dir === 'down' ? '180' : '270';
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <g transform={`rotate(${rotation} 12 12)`}>
+        <path d="M12 19V5" />
+        <path d="M5.5 11.5L12 5l6.5 6.5" />
+      </g>
+    </svg>
+  );
+}

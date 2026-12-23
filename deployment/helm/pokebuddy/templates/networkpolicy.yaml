@@ -33,4 +33,12 @@ spec:
         - protocol: TCP
           port: 443
     {{- end }}
+    {{- if .Values.networkPolicy.allowRedisEgress }}
+    # Allow outbound TCP to Redis / Sentinel endpoints.
+    - ports:
+        {{- range .Values.networkPolicy.redisPorts }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
 {{- end }}

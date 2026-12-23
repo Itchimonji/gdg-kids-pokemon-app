@@ -14,7 +14,8 @@
     "fetch-pokemon": "node scripts/fetch-pokemon.mjs"
   },
   "dependencies": {
-    "@google/genai": "^1.0.0"
+    "@google/genai": "^1.0.0",
+    "ioredis": "^6.2.0"
   },
   "devDependencies": {
     "@fontsource/fredoka": "^5.3.1",

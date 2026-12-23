@@ -37,6 +37,24 @@ gemini:
     project: ""
     location: "europe-west3"
 
+redis:
+  enabled: false
+  # Supported values: "standalone", "sentinel"
+  mode: "standalone"
+  url: ""
+  sentinels: ""
+  masterName: "mymaster"
+  db: 0
+  keyPrefix: "pokebuddy:"
+  password:
+    existingSecret: ""
+    existingSecretKey: "REDIS_PASSWORD"
+    value: ""
+  rateLimitPerMin: 20
+  scanCacheTtlSec: 3600
+  assetCacheTtlSec: 604800
+  adminToken: ""
+
 podAnnotations: {}
 podLabels: {}
 
@@ -122,6 +140,11 @@ networkPolicy:
   ingressFrom: []
   # Allow egress to TCP 443 for Gemini/Vertex AI and PokeAPI sprites/cries.
   allowExternalHttpsEgress: true
+  # Allow egress to Redis / Sentinel ports when redis.enabled is true.
+  allowRedisEgress: false
+  redisPorts:
+    - 6379
+    - 26379
 
 nodeSelector: {}
 tolerations: []

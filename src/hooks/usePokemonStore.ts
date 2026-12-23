@@ -23,8 +23,24 @@ interface StoredState {
   christmasMusicEnabled: boolean;
   quizBestStreak: number;
   quizTotalCorrect: number;
+  labyrinthUnlockedLevel: number;
+  labyrinthCompletedCount: number;
+  syncCode: string | null;
+  trainerName: string;
+  playerId: string;
+  memoryWins: number;
+  memoryBestFlips: Record<number, number>;
+  battleWins: number;
+  storiesCompleted: number;
+  drawingsShared: number;
+  giftsSent: number;
+  giftsOpened: number;
   lang: Lang;
   soundEnabled: boolean;
+}
+
+function generatePlayerId(): string {
+  return `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 const DEFAULT_CARE: PokemonCareState = {
@@ -52,6 +68,18 @@ const DEFAULT_STATE: StoredState = {
   christmasMusicEnabled: true,
   quizBestStreak: 0,
   quizTotalCorrect: 0,
+  labyrinthUnlockedLevel: 1,
+  labyrinthCompletedCount: 0,
+  syncCode: null,
+  trainerName: '',
+  playerId: 'tr-default',
+  memoryWins: 0,
+  memoryBestFlips: {},
+  battleWins: 0,
+  storiesCompleted: 0,
+  drawingsShared: 0,
+  giftsSent: 0,
+  giftsOpened: 0,
   lang: 'en',
   soundEnabled: true,
 };
@@ -156,6 +184,56 @@ function parseStoredState(input: unknown): StoredState | null {
     typeof parsed.quizTotalCorrect === 'number' && parsed.quizTotalCorrect > 0
       ? Math.floor(parsed.quizTotalCorrect)
       : 0;
+  const labyrinthUnlockedLevel =
+    typeof parsed.labyrinthUnlockedLevel === 'number' && parsed.labyrinthUnlockedLevel >= 1
+      ? Math.floor(parsed.labyrinthUnlockedLevel)
+      : 1;
+  const labyrinthCompletedCount =
+    typeof parsed.labyrinthCompletedCount === 'number' && parsed.labyrinthCompletedCount >= 0
+      ? Math.floor(parsed.labyrinthCompletedCount)
+      : 0;
+  const syncCode =
+    typeof parsed.syncCode === 'string' && /^[A-Z0-9-]{4,16}$/i.test(parsed.syncCode.trim())
+      ? parsed.syncCode.trim().toUpperCase()
+      : null;
+  const trainerName = typeof parsed.trainerName === 'string' ? parsed.trainerName.slice(0, 18) : '';
+  const playerId =
+    typeof parsed.playerId === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(parsed.playerId)
+      ? parsed.playerId
+      : generatePlayerId();
+  const memoryWins =
+    typeof parsed.memoryWins === 'number' && parsed.memoryWins >= 0
+      ? Math.floor(parsed.memoryWins)
+      : 0;
+  const memoryBestFlips: Record<number, number> = {};
+  if (parsed.memoryBestFlips && typeof parsed.memoryBestFlips === 'object') {
+    for (const [k, v] of Object.entries(parsed.memoryBestFlips)) {
+      const lvl = Number(k);
+      if (Number.isFinite(lvl) && lvl >= 1 && typeof v === 'number' && v >= 1) {
+        memoryBestFlips[lvl] = Math.floor(v);
+      }
+    }
+  }
+  const battleWins =
+    typeof parsed.battleWins === 'number' && parsed.battleWins >= 0
+      ? Math.floor(parsed.battleWins)
+      : 0;
+  const storiesCompleted =
+    typeof parsed.storiesCompleted === 'number' && parsed.storiesCompleted >= 0
+      ? Math.floor(parsed.storiesCompleted)
+      : 0;
+  const drawingsShared =
+    typeof parsed.drawingsShared === 'number' && parsed.drawingsShared >= 0
+      ? Math.floor(parsed.drawingsShared)
+      : 0;
+  const giftsSent =
+    typeof parsed.giftsSent === 'number' && parsed.giftsSent >= 0
+      ? Math.floor(parsed.giftsSent)
+      : 0;
+  const giftsOpened =
+    typeof parsed.giftsOpened === 'number' && parsed.giftsOpened >= 0
+      ? Math.floor(parsed.giftsOpened)
+      : 0;
 
   return {
     activePokemonId,
@@ -172,6 +250,18 @@ function parseStoredState(input: unknown): StoredState | null {
     christmasMusicEnabled,
     quizBestStreak,
     quizTotalCorrect,
+    labyrinthUnlockedLevel,
+    labyrinthCompletedCount,
+    syncCode,
+    trainerName,
+    playerId,
+    memoryWins,
+    memoryBestFlips,
+    battleWins,
+    storiesCompleted,
+    drawingsShared,
+    giftsSent,
+    giftsOpened,
     lang: parsed.lang === 'de' ? 'de' : 'en',
     soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
   };
@@ -181,15 +271,17 @@ function loadInitialState(): StoredState {
   if (typeof window === 'undefined') return DEFAULT_STATE;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    return parseStoredState(JSON.parse(raw)) ?? DEFAULT_STATE;
+    if (!raw) return { ...DEFAULT_STATE, playerId: generatePlayerId() };
+    return parseStoredState(JSON.parse(raw)) ?? { ...DEFAULT_STATE, playerId: generatePlayerId() };
   } catch {
-    return DEFAULT_STATE;
+    return { ...DEFAULT_STATE, playerId: generatePlayerId() };
   }
 }
 
 export function usePokemonStore() {
   const [state, setState] = useState<StoredState>(loadInitialState);
+  const [revision, setRevision] = useState(0);
+  const mountedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -198,6 +290,11 @@ export function usePokemonStore() {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore storage quota errors
+    }
+    if (mountedRef.current) {
+      setRevision((prev) => prev + 1);
+    } else {
+      mountedRef.current = true;
     }
   }, [state]);
 
@@ -577,6 +674,50 @@ export function usePokemonStore() {
     }));
   }, []);
 
+  const completeLabyrinthLevel = useCallback(
+    (
+      level: number,
+      activePokemonId: number,
+      berriesCollected: number,
+    ): { leveledUp: boolean; newLevel: number; xpEarned: number; unlockedNewLevel: boolean } => {
+      const xpEarned = 50 + Math.max(0, berriesCollected) * 10;
+      const snapshot = stateRef.current;
+      const currentCare = snapshot.careById[activePokemonId] ?? DEFAULT_CARE;
+      const totalXp = currentCare.xp + xpEarned;
+      const levelsGained = Math.floor(totalXp / 100);
+      const newLevel = currentCare.level + levelsGained;
+      const unlockedNewLevel = level + 1 > snapshot.labyrinthUnlockedLevel;
+
+      setState((prev) => {
+        const care = prev.careById[activePokemonId] ?? { ...DEFAULT_CARE };
+        const nextTotalXp = care.xp + xpEarned;
+        const nextLevelsGained = Math.floor(nextTotalXp / 100);
+        return {
+          ...prev,
+          labyrinthUnlockedLevel: Math.max(prev.labyrinthUnlockedLevel, level + 1),
+          labyrinthCompletedCount: prev.labyrinthCompletedCount + 1,
+          careById: {
+            ...prev.careById,
+            [activePokemonId]: {
+              ...care,
+              happiness: Math.min(100, care.happiness + 12),
+              xp: nextTotalXp % 100,
+              level: care.level + nextLevelsGained,
+            },
+          },
+        };
+      });
+
+      return {
+        leveledUp: levelsGained > 0,
+        newLevel,
+        xpEarned,
+        unlockedNewLevel,
+      };
+    },
+    [],
+  );
+
   const grantQuizReward = useCallback(
     (id: number, xpBonus = 100): { leveledUp: boolean; newLevel: number } => {
       const snapshot = stateRef.current.careById[id] ?? DEFAULT_CARE;
@@ -636,6 +777,160 @@ export function usePokemonStore() {
     }
   }, []);
 
+  const setSyncCode = useCallback((syncCode: string | null) => {
+    setState((prev) => ({ ...prev, syncCode }));
+  }, []);
+
+  const setTrainerName = useCallback((trainerName: string) => {
+    setState((prev) => ({ ...prev, trainerName: trainerName.slice(0, 18) }));
+  }, []);
+
+  const recordMemoryWin = useCallback(
+    (level: number, flips: number, activePokemonId: number): { leveledUp: boolean; newLevel: number } => {
+      const xpBonus = 50;
+      const snap = stateRef.current.careById[activePokemonId] ?? DEFAULT_CARE;
+      const totalXp = snap.xp + xpBonus;
+      const levelsGained = Math.floor(totalXp / 100);
+      setState((prev) => {
+        const care = prev.careById[activePokemonId] ?? { ...DEFAULT_CARE };
+        const nextTotal = care.xp + xpBonus;
+        const gained = Math.floor(nextTotal / 100);
+        const prevBest = prev.memoryBestFlips[level];
+        const nextBest = prevBest === undefined || flips < prevBest ? flips : prevBest;
+        return {
+          ...prev,
+          memoryWins: prev.memoryWins + 1,
+          memoryBestFlips: { ...prev.memoryBestFlips, [level]: nextBest },
+          careById: {
+            ...prev.careById,
+            [activePokemonId]: {
+              ...care,
+              happiness: Math.min(100, care.happiness + 12),
+              xp: nextTotal % 100,
+              level: care.level + gained,
+            },
+          },
+        };
+      });
+      return { leveledUp: levelsGained > 0, newLevel: snap.level + levelsGained };
+    },
+    [],
+  );
+
+  const recordBattleWin = useCallback(
+    (
+      wildPokemonId: number,
+      activePokemonId: number,
+    ): { leveledUp: boolean; newLevel: number; isNewDiscovery: boolean } => {
+      const xpBonus = 60;
+      const snap = stateRef.current;
+      const isNewDiscovery = !snap.discoveredIds.includes(wildPokemonId);
+      const currentCare = snap.careById[activePokemonId] ?? DEFAULT_CARE;
+      const totalXp = currentCare.xp + xpBonus;
+      const levelsGained = Math.floor(totalXp / 100);
+      setState((prev) => {
+        const care = prev.careById[activePokemonId] ?? { ...DEFAULT_CARE };
+        const nextTotal = care.xp + xpBonus;
+        const gained = Math.floor(nextTotal / 100);
+        const nextDiscovered = prev.discoveredIds.includes(wildPokemonId)
+          ? prev.discoveredIds
+          : [wildPokemonId, ...prev.discoveredIds];
+        return {
+          ...prev,
+          battleWins: prev.battleWins + 1,
+          discoveredIds: nextDiscovered,
+          careById: {
+            ...prev.careById,
+            [activePokemonId]: {
+              ...care,
+              happiness: Math.min(100, care.happiness + 15),
+              xp: nextTotal % 100,
+              level: care.level + gained,
+            },
+          },
+        };
+      });
+      return {
+        leveledUp: levelsGained > 0,
+        newLevel: currentCare.level + levelsGained,
+        isNewDiscovery,
+      };
+    },
+    [],
+  );
+
+  const recordStoryCompleted = useCallback((activePokemonId: number): { leveledUp: boolean; newLevel: number } => {
+    const xpBonus = 40;
+    const snap = stateRef.current.careById[activePokemonId] ?? DEFAULT_CARE;
+    const levelsGained = Math.floor((snap.xp + xpBonus) / 100);
+    setState((prev) => {
+      const care = prev.careById[activePokemonId] ?? { ...DEFAULT_CARE };
+      const nextTotal = care.xp + xpBonus;
+      const gained = Math.floor(nextTotal / 100);
+      return {
+        ...prev,
+        storiesCompleted: prev.storiesCompleted + 1,
+        careById: {
+          ...prev.careById,
+          [activePokemonId]: {
+            ...care,
+            happiness: Math.min(100, care.happiness + 14),
+            xp: nextTotal % 100,
+            level: care.level + gained,
+          },
+        },
+      };
+    });
+    return { leveledUp: levelsGained > 0, newLevel: snap.level + levelsGained };
+  }, []);
+
+  const recordDrawingJudged = useCallback((activePokemonId: number): { leveledUp: boolean; newLevel: number } => {
+    const xpBonus = 50;
+    const snap = stateRef.current.careById[activePokemonId] ?? DEFAULT_CARE;
+    const levelsGained = Math.floor((snap.xp + xpBonus) / 100);
+    setState((prev) => {
+      const care = prev.careById[activePokemonId] ?? { ...DEFAULT_CARE };
+      const nextTotal = care.xp + xpBonus;
+      const gained = Math.floor(nextTotal / 100);
+      return {
+        ...prev,
+        drawingsShared: prev.drawingsShared + 1,
+        careById: {
+          ...prev.careById,
+          [activePokemonId]: {
+            ...care,
+            happiness: Math.min(100, care.happiness + 14),
+            xp: nextTotal % 100,
+            level: care.level + gained,
+          },
+        },
+      };
+    });
+    return { leveledUp: levelsGained > 0, newLevel: snap.level + levelsGained };
+  }, []);
+
+  const recordGiftSent = useCallback(() => {
+    setState((prev) => ({ ...prev, giftsSent: prev.giftsSent + 1 }));
+  }, []);
+
+  const recordGiftOpened = useCallback(() => {
+    setState((prev) => ({ ...prev, giftsOpened: prev.giftsOpened + 1 }));
+  }, []);
+
+  const getProgressSnapshot = useCallback((): StoredState => stateRef.current, []);
+
+  const importProgressObject = useCallback((candidate: unknown): boolean => {
+    const normalized = parseStoredState(candidate);
+    if (!normalized) return false;
+    setState((prev) => ({
+      ...normalized,
+      syncCode: normalized.syncCode ?? prev.syncCode,
+      trainerName: normalized.trainerName || prev.trainerName,
+      playerId: prev.playerId || normalized.playerId,
+    }));
+    return true;
+  }, []);
+
   const setLang = useCallback((lang: Lang) => {
     setState((prev) => ({ ...prev, lang }));
   }, []);
@@ -663,8 +958,21 @@ export function usePokemonStore() {
     christmasMusicEnabled: state.christmasMusicEnabled,
     quizBestStreak: state.quizBestStreak,
     quizTotalCorrect: state.quizTotalCorrect,
+    labyrinthUnlockedLevel: state.labyrinthUnlockedLevel,
+    labyrinthCompletedCount: state.labyrinthCompletedCount,
+    syncCode: state.syncCode,
+    trainerName: state.trainerName,
+    playerId: state.playerId,
+    memoryWins: state.memoryWins,
+    memoryBestFlips: state.memoryBestFlips,
+    battleWins: state.battleWins,
+    storiesCompleted: state.storiesCompleted,
+    drawingsShared: state.drawingsShared,
+    giftsSent: state.giftsSent,
+    giftsOpened: state.giftsOpened,
     lang: state.lang,
     soundEnabled: state.soundEnabled,
+    revision,
     totalFeeds,
     getCare,
     selectPokemon,
@@ -689,9 +997,20 @@ export function usePokemonStore() {
     toggleTreeLights,
     toggleChristmasMusic,
     recordQuizWin,
+    completeLabyrinthLevel,
     grantQuizReward,
     exportProgressJson,
     importProgressJson,
+    importProgressObject,
+    getProgressSnapshot,
+    setSyncCode,
+    setTrainerName,
+    recordMemoryWin,
+    recordBattleWin,
+    recordStoryCompleted,
+    recordDrawingJudged,
+    recordGiftSent,
+    recordGiftOpened,
     setLang,
     toggleSound,
   };

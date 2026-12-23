@@ -1,0 +1,17 @@
+{
+  "name": "PokéBuddy — Kids Pokémon App",
+  "short_name": "PokéBuddy",
+  "description": "Scan, feed, quiz, play Labyrinth, and collect all 1,025 Pokémon!",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

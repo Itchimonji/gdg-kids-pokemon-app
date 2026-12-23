@@ -11,16 +11,25 @@ import {
   type GeminiHandlerOptions,
 } from './geminiHandler.js';
 import { extractTraceFields, log } from './logger.js';
+import {
+  createRedisClient,
+  resolveRedisConfigFromEnv,
+  type RedisBackend,
+} from './redisClient.js';
+import { createRedisFeatureHandler } from './redisFeatureHandler.js';
 
 export interface ProdServerOptions {
   distDir?: string;
   geminiOptions?: GeminiHandlerOptions;
   assetProxy?: AssetProxyOptions;
+  redis?: RedisBackend;
+  adminToken?: string;
 }
 
 export interface ProdServerInstance {
   server: http.Server;
   geminiApi: GeminiApiHandler;
+  redis: RedisBackend;
   staticFileCount: number;
   catalogCount: number;
 }
@@ -51,10 +60,11 @@ const MIME_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.ogg': 'audio/ogg',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt']);
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.webmanifest', '.txt']);
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -207,11 +217,22 @@ export async function createProdServer(
     isProduction: options.geminiOptions?.isProduction ?? true,
   };
   const project = geminiOptions.project;
+  const redis = options.redis ?? createRedisClient(resolveRedisConfigFromEnv(process.env), project);
+  const adminToken = options.adminToken ?? (process.env.ADMIN_TOKEN || undefined);
 
-  const geminiApi = createGeminiApiHandler(geminiOptions);
+  const geminiApi = createGeminiApiHandler({
+    ...geminiOptions,
+    redis,
+  });
   const assetProxy = createAssetProxyHandler({
     project,
+    redis,
     ...options.assetProxy,
+  });
+  const redisFeatures = createRedisFeatureHandler({
+    redis,
+    adminToken,
+    project,
   });
 
   // Fail fast at startup if the catalog or frontend bundle is missing or corrupt.
@@ -231,6 +252,18 @@ export async function createProdServer(
     if (rawPath.startsWith('/api/assets/')) {
       await assetProxy(req, res);
       return;
+    }
+
+    if (
+      rawPath === '/api/sync' ||
+      rawPath.startsWith('/api/sync/') ||
+      rawPath === '/api/gifts' ||
+      rawPath.startsWith('/api/gifts/') ||
+      rawPath === '/api/leaderboard' ||
+      rawPath === '/api/flags'
+    ) {
+      const featureHandled = await redisFeatures.handle(req, res);
+      if (featureHandled) return;
     }
 
     if (rawPath.startsWith('/api/')) {
@@ -323,13 +356,14 @@ export async function createProdServer(
   return {
     server,
     geminiApi,
+    redis,
     staticFileCount: staticCache.size,
     catalogCount,
   };
 }
 
 async function startFromCli(): Promise<void> {
-  const { server, geminiApi, staticFileCount, catalogCount } = await createProdServer();
+  const { server, geminiApi, redis, staticFileCount, catalogCount } = await createProdServer();
 
   const port = Number(process.env.PORT) || 8080;
   const host = process.env.HOST || '0.0.0.0';
@@ -341,6 +375,9 @@ async function startFromCli(): Promise<void> {
       authMode: geminiApi.authMode,
       model: geminiApi.model,
       geminiConfigured: geminiApi.configured,
+      redisEnabled: redis.enabled,
+      redisMode: redis.mode,
+      redisConnected: redis.isReady(),
       staticFileCount,
       catalogCount,
     });
@@ -361,13 +398,15 @@ async function startFromCli(): Promise<void> {
     forceExitTimer.unref();
 
     server.close((err) => {
-      clearTimeout(forceExitTimer);
-      if (err) {
-        log('ERROR', 'Error while closing HTTP server', { error: err.message });
-        process.exit(1);
-      }
-      log('INFO', 'HTTP server closed cleanly', { signal });
-      process.exit(0);
+      void redis.close().finally(() => {
+        clearTimeout(forceExitTimer);
+        if (err) {
+          log('ERROR', 'Error while closing HTTP server', { error: err.message });
+          process.exit(1);
+        }
+        log('INFO', 'HTTP server closed cleanly', { signal });
+        process.exit(0);
+      });
     });
   };
 

@@ -78,3 +78,23 @@ Resolve the Secret name holding GEMINI_API_KEY.
 {{- include "pokebuddy.fullname" . -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+Determine whether the chart should render a Secret for the Redis password.
+*/}}
+{{- define "pokebuddy.createRedisSecret" -}}
+{{- if and .Values.redis.enabled (empty .Values.redis.password.existingSecret) (not (empty .Values.redis.password.value)) -}}
+true
+{{- end -}}
+{{- end }}
+
+{{/*
+Resolve the Secret name holding REDIS_PASSWORD.
+*/}}
+{{- define "pokebuddy.redisSecretName" -}}
+{{- if not (empty .Values.redis.password.existingSecret) -}}
+{{- .Values.redis.password.existingSecret -}}
+{{- else -}}
+{{- printf "%s-redis" (include "pokebuddy.fullname" .) -}}
+{{- end -}}
+{{- end }}

@@ -4,7 +4,7 @@
 [![Publish Helm Chart to GHCR](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml)
 [![Validate Terraform](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml)
 
-A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 41 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 8, TypeScript, PokeAPI, and Gemini 2.5 Flash.
+A kid-friendly, bilingual (English / German) Pokémon web app built iteratively with a 7-year-old using Google Antigravity, React 19, Vite 8, TypeScript, PokeAPI, Gemini 3.5 Flash, and optional Redis (`standalone` or `sentinel`).
 
 ## Features
 
@@ -15,19 +15,31 @@ A kid-friendly, bilingual (English / German) Pokémon web app built iteratively 
   - Compact 4-column treats grid combining 6 base treats (Oran Berry, Poké Puff, Golden Razz, Rare Candy, Malasada, Pokémon Curry) with up to 24 unlocked Advent treats, using visual berry and star pips instead of dense text.
 - **Magic Gemini Webcam Scanner (`Webcam Scan` / `Kamera-Scan`):**
   - Live webcam capture, photo upload, and **Try Demo Scan** mode so kids can test scanning before adding an API key.
-  - Gemini 2.5 Flash returns structured JSON including official species match, regional/Mega `regionTag`, `isShiny` flag, and a kid-safe fun fact in English and German with a read-aloud button.
+  - Gemini 3.5 Flash returns structured JSON including official species match, regional/Mega `regionTag`, `isShiny` flag, and a kid-safe fun fact in English and German with a read-aloud button.
+  - Optional Redis SHA-256 scan-result caching (`1h` default) and per-IP sliding-window rate limiting (`20/min` default).
   - Explicit localized error guidance for billing (`402`), quota (`429`), auth (`401/403`), model (`404`), and timeout (`504`) issues. Local dev points parents straight to [Google AI Studio projects](https://aistudio.google.com/projects); production mode hides local `.env` instructions.
 - **Complete Pokédex (`Pokédex`):**
-  - `1,025` base species (Gen 1–9) plus `184` regional, alternate-type, and Mega forms (`1,209` total entries), paginated to 60 lazy-loaded cards per batch.
+  - `1,025` base species (Gen 1–9) plus `184` regional, alternate-type, and Mega forms (`1,209` total entries), progressively loaded (`24` cards per batch with `IntersectionObserver`).
   - Golden **Shiny / Schillernd** mode with a 4-step image fallback chain for regional forms missing high-resolution shiny artwork.
-  - Pre-reader friendly 18-type icon filter bar, starter-thumbnail Gen 1–9 pills, icon-labeled status filters (`All`, `Forms`, `Discovered`, `Fed`), Web Speech microphone voice search, and a detail modal with form switcher thumbnails.
-- **Poké Quiz (`Poké Quiz` / `Poké-Quiz`):**
-  - Three pre-reader-friendly modes: **Shadow** (`Who’s that Pokémon?` silhouette reveal with read-aloud choices), **Type** (4 elemental buttons excluding dual-type collisions), and **Cry** (auto-playing official same-origin PokeAPI cry with pulsing replay button and 4 picture cards).
-  - Switch between **Favorites** (Gen 1 + buddies + discovered) and **All 1,025**, track live **Streak**, persistent **Best**, and **Solved** counts in `localStorage`, discover guessed species automatically, and jump straight to **Feed**.
-- **Seasonal Christmas Experience:**
-  - Global midnight-blue-to-evergreen winter theme with drifting snow, warm gold and crimson accents, and a continuous 3-voice Web Audio holiday chiptune/music-box loop (`132 BPM`) controlled by a persistent **Music On/Off / Musik an/aus** pill in the top toolbar.
-  - **Advent Calendar (Dec 1–23):** Fixed shuffled 24-door grid with unique Pokémon cover art and an aligned golden Pokéball Bézier garland. Opened doors reveal their treat for `2.2s` before fading away to unveil the Pokémon across a 4-tier perspective snowfield (with directional moonlit shadows) plus a sky-flying layer for Delibird, Mew, and Jirachi.
-  - **Christmas Tree (Dec 24–Jan 6):** Unlocks automatically on Christmas Eve. Starts completely bare with unified pointer drag-and-drop for 10 ornaments (including tapered gold and red garlands), an animated trash bin drop zone, **Magic Decorate** wand, lights bulb toggle, and plain-tree clear button.
+  - Pre-reader friendly 18-type icon filter bar, starter-thumbnail Gen 1–9 pills, icon-labeled status filters (`All`, `Forms`, `Discovered`, `Fed`), trailing `×` clear button, click or click-and-hold Web Speech microphone voice search with fuzzy matching, keyboard-aware scrolling, random surprise modal, and detail modal with clickable evolution chains and form switcher thumbnails.
+- **Play Hub (`Play` / `Spielen`, 4th main tab alongside `Feed`, `Webcam Scan`, and `Pokédex`):**
+  - **Poké Quiz (`Poké Quiz` / `Poké-Quiz`):** Pre-reader-friendly **Shadow** (`Who’s that Pokémon?` silhouette with progressive tips and inline celebration reveal before moving on) and **Type** (4 elemental buttons excluding dual-type collisions) modes with a sequential **Read All / Alles vorlesen** button. Switch between **Favorites** (Gen 1 + buddies + discovered) and **All 1,025**, earn `+100 XP` buddy bonus on 5-streaks, track **Streak**, **Best**, and **Solved** in `localStorage`, and auto-submit streaks to the optional Redis leaderboard.
+  - **Seasonal Activity (Calendar-Driven + Runtime Override):**
+    - **Pokémon Labyrinth (Jan 7–Nov 30):** Progressive maze game with sculpted neighbor-aware 3D hedge walls, fog-of-war visibility, off-path black-podium berry traps that reset to start and regenerate the maze, collectible berries, 4-step **Show Path / Weg-Tipp**, arrow/WASD/D-pad/swipe/tap controls, and an illiterate-friendly custom walker picker (search bar, voice mic, dice surprise, 18 visual type icons across all 1,025 Pokémon).
+    - **Advent Calendar (Dec 1–23):** Fixed shuffled 24-door grid with unique Pokémon cover art and an aligned golden Pokéball Bézier garland. Opened doors reveal their treat for `2.2s` before fading away to unveil the Pokémon across a 4-tier perspective snowfield (with directional moonlit shadows) plus a sky-flying layer for Delibird, Mew, and Jirachi.
+    - **Christmas Tree (Dec 24–Jan 6):** Unlocks automatically on Christmas Eve. Starts completely bare with unified pointer drag-and-drop for 10 ornaments (including tapered gold and red garlands), an animated trash bin drop zone, **Magic Decorate** wand, lights bulb toggle, and plain-tree clear button.
+  - **Memory Match:** Classic pairs or Evolution Match (`base ↔ evolution`) across 4 grid levels (`3×2` up to `6×4`), with cries on match and Redis `memoryFlips` rankings.
+  - **Gym Badges & Sticker Album:** 12 visual icon badges across feeding, discovery, elemental types, quiz, labyrinth, memory, arena, and creative play with progress bars and read-aloud fanfare.
+  - **Type Arena:** Pre-reader-friendly elemental mini-battle (`fire`, `water`, `grass`, `electric`, etc.) awarding buddy XP and discovering wild Pokémon.
+  - **Gemini Storytime:** 3-chapter interactive EN/DE adventure starring 1–2 chosen buddies in Forest, Beach, Snow, or Castle with automatic read-aloud and 2 picture choices (graceful offline fallback when Gemini is unavailable).
+  - **Drawing Studio:** Touch/mouse canvas with colors, brushes, eraser, translucent buddy tracing guide, and **Magic Check** Gemini Vision compliment (`3–5` stars + read-aloud).
+  - **Gift Box:** Send and claim wrapped Pokémon or treat gifts across Sync Codes via Redis.
+  - **Global Holiday Theme:** Midnight-blue-to-evergreen winter theme with drifting snow and a continuous 3-voice Web Audio chiptune loop controlled independently from SFX by separate **Music On/Off** and **Sound On/Muted** toolbar pills.
+- **Cloud Sync, Leaderboards & Live Feature Flags (Optional Redis):**
+  - Shared L2 sprite/cry binary cache (`ioredis`) behind per-pod LRU RAM cache.
+  - Cross-device progress sync using kid-friendly codes (e.g., `PIKA-4821`) in the **Progress Backup** modal.
+  - **Leaderboard** trophy modal (Quiz Streak, Labyrinth Level, Fewest Steps per level) for families and GDG workshops.
+  - Live runtime seasonal mode override (`auto` / `labyrinth` / `advent` / `tree`) via `/api/flags`.
 - **Bilingual & Pre-Reader Friendly (EN / DE):**
   - Flag-labeled **Language / Sprache** switcher syncing `document.documentElement.lang`, `document.title`, and ranked natural German/English speech synthesis voices (`voiceschanged`).
   - All state (buddies, levels, care meters, discovered IDs, staggered evolution timers, opened Advent doors, tree ornaments, lights, music, sound, language) persists locally in `localStorage` (`pokebuddy-v1`).
@@ -92,10 +104,16 @@ curl http://127.0.0.1:8080/api/health
 
 ### HTTP Endpoints
 
-- `GET` / `HEAD /api/health` — startup/liveness probe returning `{ ok, geminiConfigured, authMode, model }`.
-- `POST /api/identify-pokemon` — Gemini Vision scanner (`2 MB` cap, `25s` timeout).
-- `GET` / `HEAD /api/assets/sprite/:variant/:id.png` — allowlisted (`artwork`, `artwork-shiny`, `sprite`, `sprite-shiny`) PokeAPI sprite proxy with bounded LRU cache (`256` entries / `32 MB`).
-- `GET` / `HEAD /api/assets/cry/:track/:id.ogg` — allowlisted (`latest`, `legacy`) PokeAPI cry proxy with bounded LRU cache.
+- `GET` / `HEAD /api/health` — startup/liveness probe returning `{ ok, geminiConfigured, authMode, model, redis }`.
+- `POST /api/identify-pokemon` — Gemini Vision scanner (`2 MB` cap, `25s` timeout, optional Redis SHA-256 scan cache & per-IP rate limiting).
+- `GET` / `HEAD /api/assets/sprite/:variant/:id.png` — allowlisted (`artwork`, `artwork-shiny`, `sprite`, `sprite-shiny`) PokeAPI sprite proxy with bounded L1 LRU cache (`512` entries / `32 MB`) and optional L2 Redis binary cache.
+- `GET` / `HEAD /api/assets/cry/:track/:id.ogg` — allowlisted (`latest`, `legacy`) PokeAPI cry proxy with bounded L1 LRU cache and optional L2 Redis binary cache.
+- `POST /api/sync` & `GET` / `PUT /api/sync/:code` — optional Redis cross-device progress sync (90-day TTL, returns `503` when Redis is disconnected).
+- `GET` / `POST /api/leaderboard` — optional Redis sorted-set leaderboards (`quizStreak`, `labyrinthLevel`, `labyrinthSteps` by level, `memoryFlips` by level, and instant `profile` rename).
+- `POST /api/story` — Gemini 3-chapter interactive EN/DE kids adventure (`30/min` Redis rate limit, cheerful offline fallback).
+- `POST /api/judge-drawing` — Gemini Vision drawing compliment (`3–5` stars, graceful offline fallback).
+- `POST /api/gifts`, `GET /api/gifts/:code`, `POST /api/gifts/:code/claim` — optional Redis cross-device wrapped gift inbox (`30d` TTL).
+- `GET` / `PUT /api/flags` — optional Redis runtime seasonal feature flag (`auto` / `labyrinth` / `advent` / `tree`; `PUT` checks `X-Admin-Token` when `ADMIN_TOKEN` is set).
 
 ### Environment Variables
 
@@ -112,6 +130,18 @@ curl http://127.0.0.1:8080/api/health
 | `LOG_FORMAT` | *(unset)* | Set `json` to force structured JSON logging outside `NODE_ENV=production` |
 | `MAX_IMAGE_BODY_BYTES` | `2097152` (2 MB) | Maximum JSON request size accepted by `POST /api/identify-pokemon` |
 | `GEMINI_TIMEOUT_MS` | `25000` (25s) | Upstream request timeout for Gemini SDK calls (`504 GEMINI_TIMEOUT`) |
+| `REDIS_ENABLED` | `false` | Set `true` or `1` to enable optional Redis integration (`ioredis`) |
+| `REDIS_MODE` | `standalone` | Redis topology: `standalone` or `sentinel` |
+| `REDIS_URL` | `redis://127.0.0.1:6379` | Standalone Redis connection URL (used when `REDIS_MODE=standalone`) |
+| `REDIS_SENTINELS` | *(unset)* | Comma-separated Sentinel `host:port` list (e.g., `10.8.192.13:26379`) |
+| `REDIS_MASTER_NAME` | `mymaster` | Sentinel master set name (used when `REDIS_MODE=sentinel`) |
+| `REDIS_PASSWORD` | *(unset)* | Optional Redis password |
+| `REDIS_DB` | `0` | Redis database index (`0..15`) |
+| `REDIS_KEY_PREFIX` | `pokebuddy:` | Key namespace prefix applied to all Redis keys |
+| `REDIS_ASSET_TTL_SEC` | `604800` (7d) | TTL for L2 cached sprites and cries in Redis |
+| `GEMINI_RATE_LIMIT_PER_MIN` | `20` | Per-IP sliding-window scan limit when Redis is connected (`0` disables) |
+| `GEMINI_SCAN_CACHE_TTL_SEC` | `3600` (1h) | TTL for SHA-256 cached Gemini scan responses (`0` disables) |
+| `ADMIN_TOKEN` | *(unset)* | Optional shared token required via `X-Admin-Token` for `PUT /api/flags` |
 
 ### Container Egress Note
 
@@ -168,8 +198,10 @@ Ready-to-use deployment templates live under [`deployment/`](deployment/README.m
 
 ## Project Structure
 
-- `server/geminiHandler.ts`: Framework-agnostic Gemini API handler (Vertex AI ADC or API key, `25s` timeout, catalog preload).
-- `server/assetProxy.ts`: Allowlisted same-origin PokeAPI sprite/cry proxy with bounded LRU cache.
+- `server/geminiHandler.ts`: Framework-agnostic Gemini API handler (Vertex AI ADC or API key, `25s` timeout, catalog preload, Redis scan cache & rate limit).
+- `server/assetProxy.ts`: Allowlisted same-origin PokeAPI sprite/cry proxy with bounded L1 LRU cache, mirror fallback, and optional L2 Redis binary cache.
+- `server/redisClient.ts`: Optional `ioredis` client supporting `standalone` and `sentinel` modes with non-blocking graceful degradation and in-memory test backend.
+- `server/redisFeatureHandler.ts`: REST handlers for `/api/sync`, `/api/leaderboard`, and `/api/flags`.
 - `server/prod.ts`: Standalone production HTTP server (in-memory `br`/`gzip` `dist/`, self-only CSP, SPA fallback, trace logging, `/api/*`).
 - `server/logger.ts`: Structured JSON logger and `X-Cloud-Trace-Context` parser for Google Cloud Logging.
 - `server/__tests__/server.test.ts`: Zero-dependency `node:test` contract tests for logger, Gemini handler, asset proxy, and prod server.
@@ -180,8 +212,9 @@ Ready-to-use deployment templates live under [`deployment/`](deployment/README.m
 - `scripts/fetch-pokemon.mjs`: Fetches `1,025` base species, `184` alternate forms, and `457` evolution chains into `src/data/pokemon.json`.
 - `src/hooks/usePokemonStore.ts`: `localStorage` store with synchronous `useRef` mirror and staggered evolution scheduler.
 - `src/utils/sound.ts`: Pure Web Audio SFX, 16-bar Pokémon-style Christmas chiptune loop, ranked EN/DE Web Speech TTS, and same-origin PokeAPI `.ogg` cry player with synth fallback.
-- `src/utils/christmas.ts`: Date-driven seasonal phase helper (`advent`, `tree`, `none`) and door unlock check.
-- `src/components/`: `FeedView`, `ScannerView`, `PokedexView`, `QuizView`, `HolidayView`, `PokemonArtwork`, `TypeChip`, and inline SVG `Icons`.
+- `src/utils/christmas.ts`: Date-driven seasonal phase helper (`advent`, `tree`, `labyrinth`) with URL/runtime flag override and door unlock check.
+- `src/utils/labyrinth.ts`: Deterministic solvable maze generator with biome themes, berries, off-path traps, fog-of-war radius helper, and BFS shortest-path hints.
+- `src/components/`: `FeedView`, `ScannerView`, `PokedexView`, `QuizView`, `LabyrinthView`, `HolidayView`, `LeaderboardModal`, `ErrorBoundary`, `PokemonArtwork`, `TypeChip`, and inline SVG `Icons`.
 
 ## Architecture Note
 

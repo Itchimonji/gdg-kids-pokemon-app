@@ -9,8 +9,10 @@ export interface Translations {
   tabScan: string;
   tabPokedex: string;
   tabQuiz: string;
+  tabPlay: string;
   tabAdvent: string;
   tabTree: string;
+  tabLabyrinth: string;
   soundOn: string;
   soundOff: string;
   speakName: string;
@@ -158,6 +160,9 @@ export interface Translations {
   quizStopReadingBtn: string;
   quizHintBtn: string;
   quizHintRevealed: string;
+  quizTipLetter: (firstLetter: string, length: number) => string;
+  quizTipPeek: string;
+  quizTipEliminated: string;
   quizStreakRewardBanner: (buddyName: string, level: number) => string;
   // Scanner extras
   flipCamera: string;
@@ -178,6 +183,117 @@ export interface Translations {
   errorBoundaryTitle: string;
   errorBoundaryBody: string;
   errorBoundaryRetry: string;
+  // Labyrinth View
+  labyrinthTitle: string;
+  labyrinthSubtitle: string;
+  labyrinthLevelLabel: (level: number) => string;
+  labyrinthUnlockedStat: string;
+  labyrinthSolvedStat: string;
+  labyrinthStepsLabel: string;
+  labyrinthBerriesLabel: string;
+  labyrinthHintBtn: string;
+  labyrinthRestartBtn: string;
+  labyrinthNewMazeBtn: string;
+  labyrinthControlsHint: string;
+  labyrinthWinTitle: (level: number) => string;
+  labyrinthWinReward: (pokemonName: string, xp: number) => string;
+  labyrinthNextLevelBtn: (nextLevel: number) => string;
+  labyrinthPlayAgainBtn: string;
+  labyrinthGoFeedBtn: string;
+  labyrinthRunnerLabel: string;
+  labyrinthExitLabel: string;
+  labyrinthAllRunnersBtn: (count: number) => string;
+  labyrinthRunnerDialogTitle: string;
+  labyrinthScrollLeft: string;
+  labyrinthScrollRight: string;
+  labyrinthTrapToast: string;
+  labyrinthTrapLegend: string;
+  labyrinthSearchPlaceholder: string;
+  labyrinthScopeBuddies: string;
+  labyrinthScopeAll: string;
+  // Cloud Sync, Leaderboard & Seasonal Flags (Redis)
+  syncSectionTitle: string;
+  syncCreateBtn: string;
+  syncNowBtn: string;
+  syncCodePlaceholder: string;
+  syncLoadBtn: string;
+  syncCodeLabel: string;
+  syncCreatedMsg: (code: string) => string;
+  syncSavedMsg: (code: string) => string;
+  syncLoadedMsg: (code: string) => string;
+  syncErrorMsg: string;
+  syncOfflineHint: string;
+  leaderboardTitle: string;
+  leaderboardOpenLabel: string;
+  leaderboardTrainerLabel: string;
+  leaderboardTrainerPlaceholder: string;
+  leaderboardTabQuiz: string;
+  leaderboardTabLevel: string;
+  leaderboardTabSteps: string;
+  leaderboardEmpty: string;
+  leaderboardOffline: string;
+  seasonalFlagTitle: string;
+  seasonalFlagAuto: string;
+  seasonalFlagUpdated: string;
+  syncCopyLinkBtn: string;
+  syncCopiedMsg: string;
+  syncAutoSavedHint: string;
+  loadingViewLabel: string;
+  leaderboardTabMemory: string;
+  // Play Hub & 6 new activities
+  playHubTitle: string;
+  playHubSubtitle: string;
+  playBackBtn: string;
+  playCardMemory: string;
+  playCardBadges: string;
+  playCardBattle: string;
+  playCardStory: string;
+  playCardDraw: string;
+  playCardGifts: string;
+  memoryModeClassic: string;
+  memoryModeEvo: string;
+  memoryFlipsLabel: string;
+  memoryBestLabel: string;
+  memoryWinTitle: string;
+  memoryPlayAgainBtn: string;
+  badgesTitle: string;
+  badgesSubtitle: string;
+  battleTitle: string;
+  battlePickMoveHint: string;
+  battleSuperEffective: string;
+  battleNotEffective: string;
+  battleHitText: string;
+  battleWinTitle: (name: string) => string;
+  battleNextBtn: string;
+  storyTitle: string;
+  storyPickBuddies: string;
+  storyPickPlace: string;
+  storyStartBtn: string;
+  storyLoadingLabel: string;
+  storyPlaceForest: string;
+  storyPlaceBeach: string;
+  storyPlaceSnow: string;
+  storyPlaceCastle: string;
+  storyPlayAgainBtn: string;
+  drawTitle: string;
+  drawTraceToggle: string;
+  drawEraserBtn: string;
+  drawClearBtn: string;
+  drawJudgeBtn: string;
+  drawJudgingLabel: string;
+  giftTitle: string;
+  giftInboxTitle: string;
+  giftSendTitle: string;
+  giftEmptyInbox: string;
+  giftToCodePlaceholder: string;
+  giftKindPokemon: string;
+  giftKindTreat: string;
+  giftSendBtn: string;
+  giftSentMsg: string;
+  giftClaimedMsg: (label: string) => string;
+  giftNeedSyncHint: string;
+  giftFromLabel: (name: string) => string;
+  giftOfflineMsg: string;
 }
 
 export const TRANSLATIONS: Record<Lang, Translations> = {
@@ -190,8 +306,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     tabScan: 'Webcam Scan',
     tabPokedex: 'Pokédex',
     tabQuiz: 'Poké Quiz',
+    tabPlay: 'Play',
     tabAdvent: 'Advent Calendar',
     tabTree: 'Christmas Tree',
+    tabLabyrinth: 'Labyrinth',
     soundOn: 'Sound On',
     soundOff: 'Muted',
     speakName: 'Say Name',
@@ -348,6 +466,9 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     quizStopReadingBtn: 'Stop',
     quizHintBtn: 'Hint',
     quizHintRevealed: 'Type clue:',
+    quizTipLetter: (firstLetter, length) => `Starts with “${firstLetter}” (${length} letters)`,
+    quizTipPeek: 'Colors revealed a little!',
+    quizTipEliminated: '1 wrong answer removed!',
     quizStreakRewardBanner: (buddyName, level) => `5-Streak Bonus! ${buddyName} reached Level ${level}!`,
     flipCamera: 'Flip Camera',
     newInPokedexBadge: 'New in Pokédex!',
@@ -364,6 +485,114 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     errorBoundaryTitle: 'Oops! Something went wrong.',
     errorBoundaryBody: 'No worries — your Pokémon are safe! Tap below to try again.',
     errorBoundaryRetry: 'Try Again',
+    labyrinthTitle: 'Pokémon Labyrinth',
+    labyrinthSubtitle: 'Guide your Pokémon through the maze to the exit!',
+    labyrinthLevelLabel: (level) => `Level ${level}`,
+    labyrinthUnlockedStat: 'Unlocked',
+    labyrinthSolvedStat: 'Solved',
+    labyrinthStepsLabel: 'Steps',
+    labyrinthBerriesLabel: 'Berries',
+    labyrinthHintBtn: 'Show Path',
+    labyrinthRestartBtn: 'Restart',
+    labyrinthNewMazeBtn: 'New Maze',
+    labyrinthControlsHint: 'Arrow keys, swipe, tap path, or D-pad!',
+    labyrinthWinTitle: (level) => `Level ${level} Complete!`,
+    labyrinthWinReward: (pokemonName, xp) => `${pokemonName} found the exit! +${xp} XP`,
+    labyrinthNextLevelBtn: (nextLevel) => `Level ${nextLevel}`,
+    labyrinthPlayAgainBtn: 'Play Again',
+    labyrinthGoFeedBtn: 'Feed Buddy',
+    labyrinthRunnerLabel: 'Runner',
+    labyrinthExitLabel: 'Exit',
+    labyrinthAllRunnersBtn: (count) => `All (${count})`,
+    labyrinthRunnerDialogTitle: 'Pick Your Runner',
+    labyrinthScrollLeft: 'Scroll left',
+    labyrinthScrollRight: 'Scroll right',
+    labyrinthTrapToast: 'Oh no! A trap! Back to start — new maze!',
+    labyrinthTrapLegend: 'Watch out for berries on a black podium!',
+    labyrinthSearchPlaceholder: 'Search Pokémon by name or #...',
+    labyrinthScopeBuddies: 'Buddies',
+    labyrinthScopeAll: 'All',
+    syncSectionTitle: 'Cloud Sync (Redis)',
+    syncCreateBtn: 'Create Sync Code',
+    syncNowBtn: 'Sync Now',
+    syncCodePlaceholder: 'e.g. PIKA-4821',
+    syncLoadBtn: 'Load',
+    syncCodeLabel: 'Your Sync Code',
+    syncCreatedMsg: (code) => `Sync code ready: ${code}`,
+    syncSavedMsg: (code) => `Synced to ${code}!`,
+    syncLoadedMsg: (code) => `Loaded progress from ${code}!`,
+    syncErrorMsg: 'Could not sync right now. Check the code and connection.',
+    syncOfflineHint: 'Redis is not connected — use file backup below.',
+    leaderboardTitle: 'Leaderboard',
+    leaderboardOpenLabel: 'Leaderboard',
+    leaderboardTrainerLabel: 'Trainer Name',
+    leaderboardTrainerPlaceholder: 'Your name',
+    leaderboardTabQuiz: 'Quiz Streak',
+    leaderboardTabLevel: 'Labyrinth Level',
+    leaderboardTabSteps: 'Fewest Steps',
+    leaderboardEmpty: 'No scores yet — play to take #1!',
+    leaderboardOffline: 'Connect Redis to enable shared family & workshop leaderboards.',
+    seasonalFlagTitle: 'Live Seasonal Mode',
+    seasonalFlagAuto: 'Auto',
+    seasonalFlagUpdated: 'Seasonal mode updated!',
+    syncCopyLinkBtn: 'Copy Sync Link',
+    syncCopiedMsg: 'Sync link copied!',
+    syncAutoSavedHint: 'Auto-sync active',
+    loadingViewLabel: 'Loading...',
+    leaderboardTabMemory: 'Memory Flips',
+    playHubTitle: 'Play Hub',
+    playHubSubtitle: 'Pick a game or creative adventure!',
+    playBackBtn: 'Back',
+    playCardMemory: 'Memory',
+    playCardBadges: 'Badges',
+    playCardBattle: 'Type Arena',
+    playCardStory: 'Storytime',
+    playCardDraw: 'Draw Studio',
+    playCardGifts: 'Gift Box',
+    memoryModeClassic: 'Pairs',
+    memoryModeEvo: 'Evolutions',
+    memoryFlipsLabel: 'Flips',
+    memoryBestLabel: 'Best',
+    memoryWinTitle: 'You matched them all!',
+    memoryPlayAgainBtn: 'Play Again',
+    badgesTitle: 'Gym Badges & Stickers',
+    badgesSubtitle: 'Collect sparkling badges by playing!',
+    battleTitle: 'Type Arena',
+    battlePickMoveHint: 'Tap an elemental attack!',
+    battleSuperEffective: 'Super effective!',
+    battleNotEffective: 'Not very strong!',
+    battleHitText: 'Nice hit!',
+    battleWinTitle: (name) => `You befriended ${name}!`,
+    battleNextBtn: 'Next Opponent',
+    storyTitle: 'Gemini Storytime',
+    storyPickBuddies: 'Pick 1–2 heroes',
+    storyPickPlace: 'Pick a place',
+    storyStartBtn: 'Start Story!',
+    storyLoadingLabel: 'Writing magic story...',
+    storyPlaceForest: 'Forest',
+    storyPlaceBeach: 'Beach',
+    storyPlaceSnow: 'Snow',
+    storyPlaceCastle: 'Castle',
+    storyPlayAgainBtn: 'New Story',
+    drawTitle: 'Drawing Studio',
+    drawTraceToggle: 'Trace Buddy',
+    drawEraserBtn: 'Eraser',
+    drawClearBtn: 'Clear',
+    drawJudgeBtn: 'Magic Check!',
+    drawJudgingLabel: 'Gemini is admiring your art...',
+    giftTitle: 'Gift Box',
+    giftInboxTitle: 'Your Gifts',
+    giftSendTitle: 'Send a Gift',
+    giftEmptyInbox: 'No gifts waiting yet!',
+    giftToCodePlaceholder: 'Friend code (e.g. PIKA-4821)',
+    giftKindPokemon: 'Pokémon',
+    giftKindTreat: 'Treat',
+    giftSendBtn: 'Send Gift',
+    giftSentMsg: 'Gift sent!',
+    giftClaimedMsg: (label) => `You got ${label}!`,
+    giftNeedSyncHint: 'Create a Sync Code first to receive gifts!',
+    giftFromLabel: (name) => `From ${name}`,
+    giftOfflineMsg: 'Connect Redis to send and receive gifts.',
   },
   de: {
     appName: 'PokéBuddy',
@@ -374,8 +603,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     tabScan: 'Kamera-Scan',
     tabPokedex: 'Pokédex',
     tabQuiz: 'Poké-Quiz',
+    tabPlay: 'Spielen',
     tabAdvent: 'Adventskalender',
     tabTree: 'Weihnachtsbaum',
+    tabLabyrinth: 'Labyrinth',
     soundOn: 'Ton an',
     soundOff: 'Stumm',
     speakName: 'Vorlesen',
@@ -532,6 +763,9 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     quizStopReadingBtn: 'Stopp',
     quizHintBtn: 'Tipp',
     quizHintRevealed: 'Typ-Tipp:',
+    quizTipLetter: (firstLetter, length) => `Beginnt mit „${firstLetter}“ (${length} Buchstaben)`,
+    quizTipPeek: 'Farben schimmern durch!',
+    quizTipEliminated: '1 falsche Antwort entfernt!',
     quizStreakRewardBanner: (buddyName, level) => `5er-Serie! ${buddyName} ist jetzt Level ${level}!`,
     flipCamera: 'Kamera drehen',
     newInPokedexBadge: 'Neu im Pokédex!',
@@ -548,5 +782,113 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     errorBoundaryTitle: 'Hoppla! Etwas ist schiefgelaufen.',
     errorBoundaryBody: 'Keine Sorge — deine Pokémon sind sicher! Tippe unten zum Neu laden.',
     errorBoundaryRetry: 'Nochmal versuchen',
+    labyrinthTitle: 'Pokémon-Labyrinth',
+    labyrinthSubtitle: 'Führe dein Pokémon durch das Labyrinth zum Ziel!',
+    labyrinthLevelLabel: (level) => `Level ${level}`,
+    labyrinthUnlockedStat: 'Freigeschaltet',
+    labyrinthSolvedStat: 'Gelöst',
+    labyrinthStepsLabel: 'Schritte',
+    labyrinthBerriesLabel: 'Beeren',
+    labyrinthHintBtn: 'Weg-Tipp',
+    labyrinthRestartBtn: 'Neu starten',
+    labyrinthNewMazeBtn: 'Neues Labyrinth',
+    labyrinthControlsHint: 'Pfeiltasten, Wischen, Tippen oder Steuerkreuz!',
+    labyrinthWinTitle: (level) => `Level ${level} geschafft!`,
+    labyrinthWinReward: (pokemonName, xp) => `${pokemonName} hat das Ziel gefunden! +${xp} EP`,
+    labyrinthNextLevelBtn: (nextLevel) => `Level ${nextLevel}`,
+    labyrinthPlayAgainBtn: 'Nochmal',
+    labyrinthGoFeedBtn: 'Füttern',
+    labyrinthRunnerLabel: 'Läufer',
+    labyrinthExitLabel: 'Ziel',
+    labyrinthAllRunnersBtn: (count) => `Alle (${count})`,
+    labyrinthRunnerDialogTitle: 'Wähle deinen Läufer',
+    labyrinthScrollLeft: 'Nach links scrollen',
+    labyrinthScrollRight: 'Nach rechts scrollen',
+    labyrinthTrapToast: 'Oh nein! Eine Falle! Zurück zum Start — neues Labyrinth!',
+    labyrinthTrapLegend: 'Achtung vor Beeren auf einem schwarzen Podest!',
+    labyrinthSearchPlaceholder: 'Pokémon suchen (Name oder #)...',
+    labyrinthScopeBuddies: 'Freunde',
+    labyrinthScopeAll: 'Alle',
+    syncSectionTitle: 'Cloud-Sync (Redis)',
+    syncCreateBtn: 'Sync-Code erstellen',
+    syncNowBtn: 'Jetzt syncen',
+    syncCodePlaceholder: 'z.B. PIKA-4821',
+    syncLoadBtn: 'Laden',
+    syncCodeLabel: 'Dein Sync-Code',
+    syncCreatedMsg: (code) => `Sync-Code bereit: ${code}`,
+    syncSavedMsg: (code) => `Gespeichert unter ${code}!`,
+    syncLoadedMsg: (code) => `Fortschritt von ${code} geladen!`,
+    syncErrorMsg: 'Sync gerade nicht möglich. Prüfe Code und Verbindung.',
+    syncOfflineHint: 'Redis nicht verbunden — nutze die Datei-Sicherung unten.',
+    leaderboardTitle: 'Bestenliste',
+    leaderboardOpenLabel: 'Bestenliste',
+    leaderboardTrainerLabel: 'Trainer-Name',
+    leaderboardTrainerPlaceholder: 'Dein Name',
+    leaderboardTabQuiz: 'Quiz-Serie',
+    leaderboardTabLevel: 'Labyrinth-Level',
+    leaderboardTabSteps: 'Wenigste Schritte',
+    leaderboardEmpty: 'Noch keine Rekorde — spiel los für Platz 1!',
+    leaderboardOffline: 'Verbinde Redis für gemeinsame Familien- & Workshop-Bestenlisten.',
+    seasonalFlagTitle: 'Saison-Modus (Live)',
+    seasonalFlagAuto: 'Auto',
+    seasonalFlagUpdated: 'Saison-Modus aktualisiert!',
+    syncCopyLinkBtn: 'Sync-Link kopieren',
+    syncCopiedMsg: 'Sync-Link kopiert!',
+    syncAutoSavedHint: 'Auto-Sync aktiv',
+    loadingViewLabel: 'Lädt...',
+    leaderboardTabMemory: 'Memory-Züge',
+    playHubTitle: 'Spiele-Welt',
+    playHubSubtitle: 'Such dir ein Spiel oder Abenteuer aus!',
+    playBackBtn: 'Zurück',
+    playCardMemory: 'Memory',
+    playCardBadges: 'Orden',
+    playCardBattle: 'Typen-Arena',
+    playCardStory: 'Geschichten',
+    playCardDraw: 'Mal-Studio',
+    playCardGifts: 'Geschenke',
+    memoryModeClassic: 'Paare',
+    memoryModeEvo: 'Entwicklung',
+    memoryFlipsLabel: 'Züge',
+    memoryBestLabel: 'Rekord',
+    memoryWinTitle: 'Alle Paare gefunden!',
+    memoryPlayAgainBtn: 'Nochmal',
+    badgesTitle: 'Orden & Sticker-Album',
+    badgesSubtitle: 'Sammle funkelnde Orden beim Spielen!',
+    battleTitle: 'Typen-Arena',
+    battlePickMoveHint: 'Tippe auf eine Attacke!',
+    battleSuperEffective: 'Sehr effektiv!',
+    battleNotEffective: 'Nicht sehr stark!',
+    battleHitText: 'Guter Treffer!',
+    battleWinTitle: (name) => `${name} ist jetzt dein Freund!`,
+    battleNextBtn: 'Nächster Gegner',
+    storyTitle: 'Gemini-Geschichten',
+    storyPickBuddies: 'Wähle 1–2 Helden',
+    storyPickPlace: 'Wähle einen Ort',
+    storyStartBtn: 'Geschichte starten!',
+    storyLoadingLabel: 'Erfinde eine Geschichte...',
+    storyPlaceForest: 'Wald',
+    storyPlaceBeach: 'Strand',
+    storyPlaceSnow: 'Schnee',
+    storyPlaceCastle: 'Schloss',
+    storyPlayAgainBtn: 'Neue Geschichte',
+    drawTitle: 'Mal-Studio',
+    drawTraceToggle: 'Vorlage',
+    drawEraserBtn: 'Radierer',
+    drawClearBtn: 'Leer',
+    drawJudgeBtn: 'Zauber-Check!',
+    drawJudgingLabel: 'Gemini bewundert dein Bild...',
+    giftTitle: 'Geschenke-Box',
+    giftInboxTitle: 'Deine Geschenke',
+    giftSendTitle: 'Geschenk senden',
+    giftEmptyInbox: 'Noch keine Geschenke da!',
+    giftToCodePlaceholder: 'Freunde-Code (z.B. PIKA-4821)',
+    giftKindPokemon: 'Pokémon',
+    giftKindTreat: 'Futter',
+    giftSendBtn: 'Senden',
+    giftSentMsg: 'Geschenk verschickt!',
+    giftClaimedMsg: (label) => `Du hast ${label} bekommen!`,
+    giftNeedSyncHint: 'Erstelle zuerst einen Sync-Code für Geschenke!',
+    giftFromLabel: (name) => `Von ${name}`,
+    giftOfflineMsg: 'Verbinde Redis zum Verschenken.',
   },
 };

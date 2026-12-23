@@ -1,32 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import rawPokemonData from './data/pokemon.json';
 import { TRANSLATIONS } from './data/i18n';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedView } from './components/FeedView';
-import { HolidayView } from './components/HolidayView';
 import {
-  AdventTabIcon,
   CameraTabIcon,
-  ChristmasTreeTabIcon,
   DownloadIcon,
   FeedTabIcon,
   FlagDeIcon,
   FlagEnIcon,
   GlobeIcon,
   MusicNoteIcon,
+  PlayHubTabIcon,
   PokeballIcon,
   PokedexTabIcon,
-  QuizTabIcon,
   SaveBackupIcon,
   SpeakerIcon,
+  TrophyIcon,
   UploadIcon,
 } from './components/Icons';
-import { PokedexView } from './components/PokedexView';
-import { QuizView } from './components/QuizView';
-import { ScannerView } from './components/ScannerView';
 import { usePokemonStore } from './hooks/usePokemonStore';
-import type { EvolutionEvent, Lang, PokemonEntry, Tab } from './types';
-import { getChristmasPhase } from './utils/christmas';
+
+const LeaderboardModal = lazy(() =>
+  import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })),
+);
+const PlayHubView = lazy(() =>
+  import('./components/PlayHubView').then((m) => ({ default: m.PlayHubView })),
+);
+const PokedexView = lazy(() =>
+  import('./components/PokedexView').then((m) => ({ default: m.PokedexView })),
+);
+const ScannerView = lazy(() =>
+  import('./components/ScannerView').then((m) => ({ default: m.ScannerView })),
+);
+import type { EvolutionEvent, Lang, PlayActivity, PokemonEntry, SeasonalFlagValue, Tab } from './types';
+import { getSeasonalPhase } from './utils/christmas';
 import {
   playClickSound,
   playEvolutionSound,
@@ -45,20 +53,153 @@ const POKEMON_LIST = rawPokemonData as PokemonEntry[];
 
 export function App() {
   const [activeTab, setActiveTab] = useState<Tab>('feed');
+  const [playActivity, setPlayActivity] = useState<PlayActivity>('hub');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [recentEvolution, setRecentEvolution] = useState<EvolutionEvent | null>(null);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
   const [backupStatus, setBackupStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [syncInputCode, setSyncInputCode] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [redisConnected, setRedisConnected] = useState(false);
+  const [runtimeSeasonalFlag, setRuntimeSeasonalFlag] = useState<SeasonalFlagValue>('auto');
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const evoBannerTimerRef = useRef<number | null>(null);
+  const skipAutoSyncRef = useRef(false);
   const store = usePokemonStore();
   const t = TRANSLATIONS[store.lang];
-  const christmasPhase = useMemo(() => getChristmasPhase(new Date()), []);
+  const seasonalPhase = useMemo(
+    () => getSeasonalPhase(new Date(), undefined, runtimeSeasonalFlag),
+    [runtimeSeasonalFlag],
+  );
+
+  const fetchFlags = useCallback(async () => {
+    try {
+      const res = await fetch('/api/flags');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        seasonalPhase?: SeasonalFlagValue;
+        redisConnected?: boolean;
+      };
+      setRedisConnected(Boolean(data.redisConnected));
+      if (
+        data.seasonalPhase === 'auto' ||
+        data.seasonalPhase === 'advent' ||
+        data.seasonalPhase === 'tree' ||
+        data.seasonalPhase === 'labyrinth'
+      ) {
+        setRuntimeSeasonalFlag(data.seasonalPhase);
+      }
+    } catch {
+      // Ignore network errors — fall back to local calendar logic
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchFlags();
+  }, [fetchFlags]);
+
+  useEffect(() => {
+    if (showBackupModal) {
+      void fetchFlags();
+    }
+  }, [showBackupModal, fetchFlags]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const codeParam = params.get('sync')?.trim().toUpperCase();
+    if (!codeParam || !/^[A-Z0-9-]{4,16}$/.test(codeParam)) return;
+
+    params.delete('sync');
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', nextUrl);
+
+    void fetch(`/api/sync/${encodeURIComponent(codeParam)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { code: string; data: unknown } | null) => {
+        if (!json) return;
+        const ok = store.importProgressObject(json.data);
+        if (ok) {
+          skipAutoSyncRef.current = true;
+          store.setSyncCode(json.code);
+          playFoundSound(store.soundEnabled);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!redisConnected || !store.syncCode || store.revision <= 0) return;
+    if (skipAutoSyncRef.current) {
+      skipAutoSyncRef.current = false;
+      return;
+    }
+    const targetCode = store.syncCode;
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/sync/${encodeURIComponent(targetCode)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: store.getProgressSnapshot() }),
+      }).catch(() => {});
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [redisConnected, store.syncCode, store.revision, store.getProgressSnapshot]);
+
+  const handleCopySyncLink = async () => {
+    if (!store.syncCode) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?sync=${encodeURIComponent(store.syncCode)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      playFoundSound(store.soundEnabled);
+      setBackupStatus({ kind: 'success', text: t.syncCopiedMsg });
+    } catch {
+      try {
+        await navigator.clipboard.writeText(store.syncCode);
+        playFoundSound(store.soundEnabled);
+        setBackupStatus({ kind: 'success', text: t.syncCopiedMsg });
+      } catch {
+        setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+      }
+    }
+  };
 
   useEffect(() => {
     document.documentElement.lang = store.lang;
     document.title = t.pageTitle;
   }, [store.lang, t.pageTitle]);
+
+  useEffect(() => {
+    const preventGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    const preventMultiTouchZoom = (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    };
+    const preventWheelZoom = (e: WheelEvent) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    document.addEventListener('gestureend', preventGesture, { passive: false });
+    document.addEventListener('touchmove', preventMultiTouchZoom, { passive: false });
+    document.addEventListener('wheel', preventWheelZoom, { passive: false });
+
+    return () => {
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+      document.removeEventListener('gestureend', preventGesture);
+      document.removeEventListener('touchmove', preventMultiTouchZoom);
+      document.removeEventListener('wheel', preventWheelZoom);
+    };
+  }, []);
 
   useEffect(() => {
     if (store.christmasMusicEnabled) {
@@ -132,6 +273,7 @@ export function App() {
   const handleJumpToFeed = (id: number, formId: number | null = null, shiny = false) => {
     playSelectSound(store.soundEnabled);
     store.selectPokemon(id, formId, shiny);
+    setPlayActivity('hub');
     setActiveTab('feed');
   };
 
@@ -139,6 +281,10 @@ export function App() {
     if (tab !== activeTab) {
       playTabSound(store.soundEnabled);
       setActiveTab(tab);
+      setPlayActivity('hub');
+    } else if (tab === 'play' && playActivity !== 'hub') {
+      playTabSound(store.soundEnabled);
+      setPlayActivity('hub');
     }
   };
 
@@ -202,13 +348,114 @@ export function App() {
     reader.readAsText(file);
   };
 
+  const submitLeaderboardScore = (
+    category: 'quizStreak' | 'labyrinthLevel' | 'labyrinthSteps' | 'memoryFlips',
+    score: number,
+    level?: number,
+  ) => {
+    if (score <= 0) return;
+    void fetch('/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        playerId: store.playerId,
+        nickname: store.trainerName || (store.lang === 'de' ? 'Trainer' : 'Trainer'),
+        avatarPokemonId: activePokemon.id,
+        category,
+        score,
+        level,
+      }),
+    }).catch(() => {});
+  };
+
+  const handleCreateOrPushSync = async () => {
+    setSyncBusy(true);
+    setBackupStatus(null);
+    try {
+      const snapshot = store.getProgressSnapshot();
+      const targetCode = store.syncCode;
+      const res = await fetch(targetCode ? `/api/sync/${targetCode}` : '/api/sync', {
+        method: targetCode ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: snapshot }),
+      });
+      if (!res.ok) {
+        playMissSound(store.soundEnabled);
+        setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+        return;
+      }
+      const json = (await res.json()) as { code: string };
+      store.setSyncCode(json.code);
+      playFoundSound(store.soundEnabled);
+      setBackupStatus({
+        kind: 'success',
+        text: targetCode ? t.syncSavedMsg(json.code) : t.syncCreatedMsg(json.code),
+      });
+    } catch {
+      playMissSound(store.soundEnabled);
+      setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleLoadSyncCode = async () => {
+    const code = syncInputCode.trim().toUpperCase();
+    if (!code) return;
+    setSyncBusy(true);
+    setBackupStatus(null);
+    try {
+      const res = await fetch(`/api/sync/${encodeURIComponent(code)}`);
+      if (!res.ok) {
+        playMissSound(store.soundEnabled);
+        setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+        return;
+      }
+      const json = (await res.json()) as { code: string; data: unknown };
+      const ok = store.importProgressObject(json.data);
+      if (ok) {
+        store.setSyncCode(json.code);
+        setSyncInputCode('');
+        playFoundSound(store.soundEnabled);
+        setBackupStatus({ kind: 'success', text: t.syncLoadedMsg(json.code) });
+      } else {
+        playMissSound(store.soundEnabled);
+        setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+      }
+    } catch {
+      playMissSound(store.soundEnabled);
+      setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleUpdateSeasonalFlag = async (nextFlag: SeasonalFlagValue) => {
+    playClickSound(store.soundEnabled);
+    try {
+      const res = await fetch('/api/flags', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seasonalPhase: nextFlag }),
+      });
+      if (!res.ok) {
+        setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+        return;
+      }
+      setRuntimeSeasonalFlag(nextFlag);
+      setBackupStatus({ kind: 'success', text: t.seasonalFlagUpdated });
+    } catch {
+      setBackupStatus({ kind: 'error', text: t.syncErrorMsg });
+    }
+  };
+
   const handleToggleMusic = () => {
     playClickSound(store.soundEnabled);
     store.toggleChristmasMusic();
   };
 
   const isMusicPlaying = store.christmasMusicEnabled;
-  const isAdventPage = activeTab === 'holiday' && christmasPhase === 'advent';
+  const isAdventPage = activeTab === 'play' && playActivity === 'seasonal' && seasonalPhase === 'advent';
 
   return (
     <div className={`app-shell ${isAdventPage ? 'advent-page-mode' : ''}`}>
@@ -288,6 +535,19 @@ export function App() {
 
           <button
             type="button"
+            className="toggle-chip leaderboard-chip"
+            onClick={() => {
+              playClickSound(store.soundEnabled);
+              setShowLeaderboardModal(true);
+            }}
+            aria-label={t.leaderboardOpenLabel}
+            title={t.leaderboardOpenLabel}
+          >
+            <TrophyIcon className="inline-icon" />
+          </button>
+
+          <button
+            type="button"
             className="toggle-chip backup-chip"
             onClick={() => {
               playClickSound(store.soundEnabled);
@@ -302,10 +562,7 @@ export function App() {
         </div>
       </header>
 
-      <nav
-        className={`main-nav ${christmasPhase !== 'none' ? 'has-holiday' : ''}`}
-        aria-label="Primary"
-      >
+      <nav className="main-nav" aria-label="Primary">
         <button
           type="button"
           className={`nav-btn ${activeTab === 'feed' ? 'active' : ''}`}
@@ -340,41 +597,24 @@ export function App() {
         </button>
         <button
           type="button"
-          className={`nav-btn quiz-tab ${activeTab === 'quiz' ? 'active' : ''}`}
-          onClick={() => handleTabChange('quiz')}
+          className={`nav-btn play-tab ${activeTab === 'play' ? 'active' : ''}`}
+          onClick={() => handleTabChange('play')}
         >
           <span className="nav-icon-badge" aria-hidden="true">
-            <QuizTabIcon className="nav-tab-svg" />
+            <PlayHubTabIcon className="nav-tab-svg" />
           </span>
-          <span>{t.tabQuiz}</span>
+          <span>{t.tabPlay}</span>
         </button>
-        {christmasPhase !== 'none' && (
-          <button
-            type="button"
-            className={`nav-btn holiday-tab ${activeTab === 'holiday' ? 'active' : ''}`}
-            onClick={() => handleTabChange('holiday')}
-          >
-            <span className="nav-icon-badge" aria-hidden="true">
-              {christmasPhase === 'tree' ? (
-                <ChristmasTreeTabIcon className="nav-tab-svg" />
-              ) : (
-                <AdventTabIcon className="nav-tab-svg" />
-              )}
-            </span>
-            <span>
-              {christmasPhase === 'tree' ? t.tabTree : t.tabAdvent}
-            </span>
-          </button>
-        )}
       </nav>
 
       <main className="main-content">
         <ErrorBoundary
-          resetKey={activeTab}
+          resetKey={`${activeTab}:${playActivity}`}
           title={t.errorBoundaryTitle}
           body={t.errorBoundaryBody}
           retryLabel={t.errorBoundaryRetry}
         >
+        <Suspense fallback={<div className="view-loading-fallback">{t.loadingViewLabel}</div>}>
         {activeTab === 'feed' && (
           <FeedView
             pokemonList={POKEMON_LIST}
@@ -426,42 +666,81 @@ export function App() {
           />
         )}
 
-        {activeTab === 'quiz' && (
-          <QuizView
+        {activeTab === 'play' && (
+          <PlayHubView
+            activity={playActivity}
+            onChangeActivity={setPlayActivity}
+            seasonalPhase={seasonalPhase}
             pokemonList={POKEMON_LIST}
-            activeBuddy={activePokemon}
+            activePokemon={activePokemon}
+            activeFormId={store.activeFormId}
+            activeShiny={store.activeShiny}
             buddyIds={store.buddyIds}
             discoveredIds={store.discoveredIds}
+            totalFeeds={store.totalFeeds}
             quizBestStreak={store.quizBestStreak}
             quizTotalCorrect={store.quizTotalCorrect}
+            labyrinthUnlockedLevel={store.labyrinthUnlockedLevel}
+            labyrinthCompletedCount={store.labyrinthCompletedCount}
+            openedAdventDoors={store.openedAdventDoors}
+            treeOrnaments={store.treeOrnaments}
+            treeLightsOn={store.treeLightsOn}
+            memoryWins={store.memoryWins}
+            memoryBestFlips={store.memoryBestFlips}
+            battleWins={store.battleWins}
+            storiesCompleted={store.storiesCompleted}
+            drawingsShared={store.drawingsShared}
+            giftsSent={store.giftsSent}
+            syncCode={store.syncCode}
+            trainerName={store.trainerName}
+            redisConnected={redisConnected}
             lang={store.lang}
             soundEnabled={store.soundEnabled}
             onEnableSound={handleEnableSound}
             onDiscovered={store.markDiscovered}
-            onQuizWin={store.recordQuizWin}
+            onQuizWin={(streak) => {
+              store.recordQuizWin(streak);
+              submitLeaderboardScore('quizStreak', streak);
+            }}
             onQuizStreakReward={() => store.grantQuizReward(activePokemon.id, 100)}
             onFeedPokemon={(id) => handleJumpToFeed(id)}
-          />
-        )}
-
-        {activeTab === 'holiday' && christmasPhase !== 'none' && (
-          <HolidayView
-            phase={christmasPhase}
-            openedAdventDoors={store.openedAdventDoors}
+            onSelectBuddy={(id) => store.selectPokemon(id, null, false)}
+            onCompleteLabyrinthLevel={(level, pokemonId, berriesCollected, mazeSteps) => {
+              const res = store.completeLabyrinthLevel(level, pokemonId, berriesCollected);
+              submitLeaderboardScore('labyrinthLevel', level + 1);
+              if (typeof mazeSteps === 'number' && mazeSteps >= 1) {
+                submitLeaderboardScore('labyrinthSteps', mazeSteps, level);
+              }
+              return res;
+            }}
+            onGoToFeed={() => handleTabChange('feed')}
             onOpenDoor={store.openAdventDoor}
-            treeOrnaments={store.treeOrnaments}
-            treeLightsOn={store.treeLightsOn}
             onAddOrnament={store.addTreeOrnament}
             onMoveOrnament={store.moveTreeOrnament}
             onRemoveOrnament={store.removeTreeOrnament}
             onClearTree={store.clearTreeOrnaments}
             onAutoDecorate={store.autoDecorateTree}
             onToggleLights={store.toggleTreeLights}
-            lang={store.lang}
-            soundEnabled={store.soundEnabled}
-            onGoToFeed={() => handleTabChange('feed')}
+            onMemoryWin={(level, flips) => {
+              store.recordMemoryWin(level, flips, activePokemon.id);
+              submitLeaderboardScore('memoryFlips', flips, level);
+            }}
+            onBattleWin={(wildId) => store.recordBattleWin(wildId, activePokemon.id)}
+            onStoryComplete={() => store.recordStoryCompleted(activePokemon.id)}
+            onDrawingJudged={() => store.recordDrawingJudged(activePokemon.id)}
+            onGiftSent={store.recordGiftSent}
+            onCreateSyncCode={handleCreateOrPushSync}
+            onClaimPokemonGift={(pokemonId) => {
+              store.recordGiftOpened();
+              store.selectPokemon(pokemonId, null, false);
+            }}
+            onClaimTreatGift={(treat) => {
+              store.recordGiftOpened();
+              store.feedPokemon(activePokemon.id, treat);
+            }}
           />
         )}
+        </Suspense>
         </ErrorBoundary>
       </main>
 
@@ -488,6 +767,85 @@ export function App() {
             <SaveBackupIcon className="backup-modal-hero" />
             <h3 className="modal-name">{t.backupTitle}</h3>
             <p className="backup-subtitle">{t.backupSubtitle}</p>
+
+            <div className="sync-section">
+              <div className="sync-section-head">
+                <strong>{t.syncSectionTitle}</strong>
+                <span className={`sync-dot ${redisConnected ? 'online' : 'offline'}`} aria-hidden="true" />
+              </div>
+              {redisConnected ? (
+                <>
+                  {store.syncCode && (
+                    <div className="sync-code-group">
+                      <div className="sync-code-pill">
+                        <span>{t.syncCodeLabel}:</span>
+                        <strong>{store.syncCode}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="sync-copy-btn"
+                        onClick={() => void handleCopySyncLink()}
+                      >
+                        {t.syncCopyLinkBtn}
+                      </button>
+                      <span className="sync-auto-hint">{t.syncAutoSavedHint}</span>
+                    </div>
+                  )}
+                  <div className="sync-actions">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={syncBusy}
+                      onClick={() => void handleCreateOrPushSync()}
+                    >
+                      {store.syncCode ? t.syncNowBtn : t.syncCreateBtn}
+                    </button>
+                  </div>
+                  <div className="sync-join-row">
+                    <input
+                      type="text"
+                      className="pokedex-search sync-code-input"
+                      value={syncInputCode}
+                      onChange={(e) => setSyncInputCode(e.target.value.toUpperCase())}
+                      placeholder={t.syncCodePlaceholder}
+                      maxLength={16}
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={syncBusy || !syncInputCode.trim()}
+                      onClick={() => void handleLoadSyncCode()}
+                    >
+                      {t.syncLoadBtn}
+                    </button>
+                  </div>
+                  <div className="flag-switcher">
+                    <span className="flag-switcher-label">{t.seasonalFlagTitle}</span>
+                    <div className="flag-switcher-row">
+                      {(['auto', 'labyrinth', 'advent', 'tree'] as SeasonalFlagValue[]).map((flagVal) => (
+                        <button
+                          key={flagVal}
+                          type="button"
+                          className={`flag-pill-btn ${runtimeSeasonalFlag === flagVal ? 'active' : ''}`}
+                          onClick={() => void handleUpdateSeasonalFlag(flagVal)}
+                        >
+                          {flagVal === 'auto'
+                            ? t.seasonalFlagAuto
+                            : flagVal === 'labyrinth'
+                              ? t.tabLabyrinth
+                              : flagVal === 'advent'
+                                ? t.tabAdvent
+                                : t.tabTree}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="sync-offline-note">{t.syncOfflineHint}</p>
+              )}
+            </div>
+
             <div className="backup-actions">
               <button
                 type="button"
@@ -528,6 +886,20 @@ export function App() {
           </div>
         </div>
       )}
+
+      <Suspense fallback={null}>
+        <LeaderboardModal
+          open={showLeaderboardModal}
+          onClose={() => setShowLeaderboardModal(false)}
+          lang={store.lang}
+          soundEnabled={store.soundEnabled}
+          trainerName={store.trainerName}
+          onChangeTrainerName={store.setTrainerName}
+          currentPlayerId={store.playerId}
+          activePokemonId={activePokemon.id}
+          defaultLabyrinthLevel={store.labyrinthUnlockedLevel}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { createAssetProxyHandler } from '../assetProxy.js';
 import { createGeminiApiHandler } from '../geminiHandler.js';
 import { extractTraceFields } from '../logger.js';
 import { createProdServer } from '../prod.js';
+import { createMemoryRedisBackend, resolveRedisConfigFromEnv } from '../redisClient.js';
+import { createRedisFeatureHandler } from '../redisFeatureHandler.js';
 
 interface HttpResult {
   status: number;
@@ -144,6 +146,11 @@ describe('createGeminiApiHandler', () => {
           geminiConfigured: false,
           authMode: 'none',
           model: 'gemini-3.5-flash',
+          redis: {
+            enabled: false,
+            mode: 'disabled',
+            connected: false,
+          },
         });
 
         const headRes = await sendRequest(server, { method: 'HEAD', path: '/api/health' });
@@ -678,5 +685,443 @@ describe('createProdServer', () => {
     } finally {
       await rm(tempDist, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Redis integration', () => {
+  it('parses standalone, sentinel, and disabled env configs', () => {
+    const disabled = resolveRedisConfigFromEnv({});
+    assert.equal(disabled.enabled, false);
+    assert.equal(disabled.mode, 'standalone');
+    assert.equal(disabled.db, 0);
+
+    const sentinel = resolveRedisConfigFromEnv({
+      REDIS_ENABLED: 'true',
+      REDIS_MODE: 'sentinel',
+      REDIS_SENTINELS: '10.8.192.13:26379,10.8.192.14:26380',
+      REDIS_MASTER_NAME: 'mymaster',
+      REDIS_PASSWORD: 'secret',
+      REDIS_DB: '2',
+    });
+    assert.equal(sentinel.enabled, true);
+    assert.equal(sentinel.mode, 'sentinel');
+    assert.deepEqual(sentinel.sentinels, [
+      { host: '10.8.192.13', port: 26379 },
+      { host: '10.8.192.14', port: 26380 },
+    ]);
+    assert.equal(sentinel.masterName, 'mymaster');
+    assert.equal(sentinel.password, 'secret');
+    assert.equal(sentinel.db, 2);
+
+    const standalone = resolveRedisConfigFromEnv({
+      REDIS_ENABLED: '1',
+      REDIS_MODE: 'standalone',
+      REDIS_URL: 'redis://10.8.192.13:6379',
+      REDIS_PASSWORD: '',
+      REDIS_DB: '0',
+    });
+    assert.equal(standalone.enabled, true);
+    assert.equal(standalone.mode, 'standalone');
+    assert.equal(standalone.url, 'redis://10.8.192.13:6379');
+    assert.equal(standalone.password, undefined);
+
+    const commented = resolveRedisConfigFromEnv({
+      REDIS_ENABLED: 'true',
+      REDIS_MODE: 'standalone # sentinel',
+      REDIS_URL: 'redis://10.8.192.13:6379 #for standalone only',
+      REDIS_PASSWORD: 'pw#with#hash',
+      REDIS_DB: '0',
+    });
+    assert.equal(commented.enabled, true);
+    assert.equal(commented.mode, 'standalone');
+    assert.equal(commented.url, 'redis://10.8.192.13:6379');
+    assert.equal(commented.password, 'pw#with#hash');
+  });
+
+  it('serves assets and negative 404s from shared Redis L2 cache across handler restarts', async () => {
+    const redis = createMemoryRedisBackend(true);
+    let upstreamCalls = 0;
+    const fakePng = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+    const fetchImpl: typeof fetch = async (input) => {
+      upstreamCalls += 1;
+      const url = String(input);
+      if (url.endsWith('/9999.png')) {
+        return new Response('missing', { status: 404 });
+      }
+      return new Response(fakePng, { status: 200 });
+    };
+
+    const handlerA = createAssetProxyHandler({ fetchImpl, redis });
+    await withServer(
+      async (req, res) => {
+        await handlerA(req, res);
+      },
+      async (server) => {
+        const res1 = await sendRequest(server, { path: '/api/assets/sprite/artwork/25.png' });
+        assert.equal(res1.status, 200);
+        assert.equal(res1.headers['x-cache'], 'MISS');
+        assert.deepEqual(res1.body, fakePng);
+
+        const miss1 = await sendRequest(server, { path: '/api/assets/sprite/artwork/9999.png' });
+        assert.equal(miss1.status, 404);
+      },
+    );
+    assert.equal(upstreamCalls, 2);
+
+    // Wait one tick for fire-and-forget Redis write-through
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Fresh handler with empty L1 RAM should hit Redis L2 without calling upstream
+    const handlerB = createAssetProxyHandler({ fetchImpl, redis });
+    await withServer(
+      async (req, res) => {
+        await handlerB(req, res);
+      },
+      async (server) => {
+        const res2 = await sendRequest(server, { path: '/api/assets/sprite/artwork/25.png' });
+        assert.equal(res2.status, 200);
+        assert.equal(res2.headers['x-cache'], 'HIT-REDIS');
+        assert.deepEqual(res2.body, fakePng);
+
+        const miss2 = await sendRequest(server, { path: '/api/assets/sprite/artwork/9999.png' });
+        assert.equal(miss2.status, 404);
+        assert.equal(miss2.headers['x-cache'], 'HIT-REDIS-404');
+      },
+    );
+    assert.equal(upstreamCalls, 2);
+  });
+
+  it('caches repeat Gemini scans, enforces per-IP rate limits, and reports Redis in /api/health', async () => {
+    const redis = createMemoryRedisBackend(true);
+    let geminiCalls = 0;
+    const mockClient: Pick<GoogleGenAI, 'models'> = {
+      models: {
+        generateContent: async () => {
+          geminiCalls += 1;
+          return {
+            text: JSON.stringify({
+              found: true,
+              pokemonId: 25,
+              nameEn: 'Pikachu',
+              nameDe: 'Pikachu',
+              confidence: 'high',
+              funFactEn: 'Pika!',
+              funFactDe: 'Pika!',
+            }),
+          } as Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>;
+        },
+      } as unknown as GoogleGenAI['models'],
+    };
+
+    const handler = createGeminiApiHandler({
+      clientOverride: mockClient,
+      redis,
+      rateLimitPerMinute: 1,
+      scanCacheTtlSec: 3600,
+    });
+
+    await withServer(
+      async (req, res) => {
+        await handler.handle(req, res);
+      },
+      async (server) => {
+        const health = await sendRequest(server, { path: '/api/health' });
+        assert.equal(health.status, 200);
+        const healthJson = JSON.parse(health.body.toString('utf8'));
+        assert.equal(healthJson.redis.enabled, true);
+        assert.equal(healthJson.redis.connected, true);
+
+        const scan1 = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '1.2.3.4' },
+          body: JSON.stringify({ imageBase64: 'AAAABBBB', mimeType: 'image/jpeg' }),
+        });
+        assert.equal(scan1.status, 200);
+        assert.equal(scan1.headers['x-scan-cache'], 'MISS');
+        assert.equal(geminiCalls, 1);
+
+        await new Promise((r) => setTimeout(r, 10));
+
+        // Same image hits Redis SHA-256 cache without calling Gemini or burning quota
+        const scanCached = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '1.2.3.4' },
+          body: JSON.stringify({ imageBase64: 'AAAABBBB', mimeType: 'image/jpeg' }),
+        });
+        assert.equal(scanCached.status, 200);
+        assert.equal(scanCached.headers['x-scan-cache'], 'HIT');
+        assert.equal(geminiCalls, 1);
+
+        // Different image from same IP exceeds rateLimitPerMinute=1
+        const scanLimited = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/identify-pokemon',
+          headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '1.2.3.4' },
+          body: JSON.stringify({ imageBase64: 'CCCCDDDD', mimeType: 'image/jpeg' }),
+        });
+        assert.equal(scanLimited.status, 429);
+        assert.equal(JSON.parse(scanLimited.body.toString('utf8')).error, 'RATE_LIMITED');
+        assert.equal(geminiCalls, 1);
+      },
+    );
+  });
+
+  it('handles sync, leaderboards, and admin-protected seasonal flags', async () => {
+    const redis = createMemoryRedisBackend(true);
+    const features = createRedisFeatureHandler({ redis, adminToken: 'topsecret' });
+
+    await withServer(
+      async (req, res) => {
+        const handled = await features.handle(req, res);
+        if (!handled) {
+          res.statusCode = 404;
+          res.end();
+        }
+      },
+      async (server) => {
+        // Sync create -> read -> update
+        const created = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/sync',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: { activePokemonId: 25, discoveredIds: [25] } }),
+        });
+        assert.equal(created.status, 201);
+        const { code } = JSON.parse(created.body.toString('utf8')) as { code: string };
+        assert.match(code, /^[A-Z]+-\d{4}$/);
+
+        const loaded = await sendRequest(server, { path: `/api/sync/${code}` });
+        assert.equal(loaded.status, 200);
+        assert.equal(JSON.parse(loaded.body.toString('utf8')).data.activePokemonId, 25);
+
+        const updated = await sendRequest(server, {
+          method: 'PUT',
+          path: `/api/sync/${code}`,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: { activePokemonId: 133, discoveredIds: [25, 133] } }),
+        });
+        assert.equal(updated.status, 200);
+
+        const loaded2 = await sendRequest(server, { path: `/api/sync/${code}` });
+        assert.equal(JSON.parse(loaded2.body.toString('utf8')).data.activePokemonId, 133);
+
+        // Leaderboards
+        await sendRequest(server, {
+          method: 'POST',
+          path: '/api/leaderboard',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: 'kid-1',
+            nickname: 'Mila',
+            avatarPokemonId: 25,
+            category: 'quizStreak',
+            score: 7,
+          }),
+        });
+        await sendRequest(server, {
+          method: 'POST',
+          path: '/api/leaderboard',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: 'kid-1',
+            nickname: 'Mila',
+            avatarPokemonId: 25,
+            category: 'labyrinthSteps',
+            score: 24,
+            level: 2,
+          }),
+        });
+        await sendRequest(server, {
+          method: 'POST',
+          path: '/api/leaderboard',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: 'kid-2',
+            nickname: 'Leo',
+            avatarPokemonId: 4,
+            category: 'labyrinthSteps',
+            score: 18,
+            level: 2,
+          }),
+        });
+
+        const lb = await sendRequest(server, { path: '/api/leaderboard?level=2' });
+        assert.equal(lb.status, 200);
+        const lbJson = JSON.parse(lb.body.toString('utf8'));
+        assert.equal(lbJson.enabled, true);
+        assert.equal(lbJson.quizStreak[0].nickname, 'Mila');
+        assert.equal(lbJson.quizStreak[0].score, 7);
+        assert.equal(lbJson.labyrinthSteps[0].nickname, 'Leo');
+        assert.equal(lbJson.labyrinthSteps[0].score, 18);
+
+        // Instant profile rename updates leaderboard without a score
+        const rename = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/leaderboard',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: 'kid-1',
+            nickname: 'MilaPro',
+            avatarPokemonId: 133,
+            category: 'profile',
+          }),
+        });
+        assert.equal(rename.status, 200);
+
+        const lbRenamed = await sendRequest(server, { path: '/api/leaderboard?level=2' });
+        const lbRenamedJson = JSON.parse(lbRenamed.body.toString('utf8'));
+        assert.equal(lbRenamedJson.quizStreak[0].nickname, 'MilaPro');
+        assert.equal(lbRenamedJson.quizStreak[0].avatarPokemonId, 133);
+
+        // Seasonal flags with admin token enforcement
+        const unauth = await sendRequest(server, {
+          method: 'PUT',
+          path: '/api/flags',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ seasonalPhase: 'tree' }),
+        });
+        assert.equal(unauth.status, 401);
+
+        const setFlag = await sendRequest(server, {
+          method: 'PUT',
+          path: '/api/flags',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': 'topsecret' },
+          body: JSON.stringify({ seasonalPhase: 'tree' }),
+        });
+        assert.equal(setFlag.status, 200);
+
+        const getFlag = await sendRequest(server, { path: '/api/flags' });
+        assert.equal(JSON.parse(getFlag.body.toString('utf8')).seasonalPhase, 'tree');
+
+        // Graceful degradation when Redis disconnects
+        redis.setReady(false);
+        const offlineSync = await sendRequest(server, { path: `/api/sync/${code}` });
+        assert.equal(offlineSync.status, 503);
+
+        const offlineLb = await sendRequest(server, { path: '/api/leaderboard?level=2' });
+        assert.equal(offlineLb.status, 200);
+        assert.equal(JSON.parse(offlineLb.body.toString('utf8')).enabled, false);
+      },
+    );
+  });
+
+  it('supports memoryFlips leaderboard and wrapped Redis gifts end-to-end', async () => {
+    const redis = createMemoryRedisBackend(true);
+    const features = createRedisFeatureHandler({ redis });
+
+    await withServer(
+      async (req, res) => {
+        const handled = await features.handle(req, res);
+        if (!handled) {
+          res.statusCode = 404;
+          res.end();
+        }
+      },
+      async (server) => {
+        await sendRequest(server, {
+          method: 'POST',
+          path: '/api/leaderboard',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: 'mem-1',
+            nickname: 'Mila',
+            avatarPokemonId: 25,
+            category: 'memoryFlips',
+            score: 12,
+            level: 1,
+          }),
+        });
+        await sendRequest(server, {
+          method: 'POST',
+          path: '/api/leaderboard',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: 'mem-2',
+            nickname: 'Leo',
+            avatarPokemonId: 1,
+            category: 'memoryFlips',
+            score: 8,
+            level: 1,
+          }),
+        });
+
+        const lb = await sendRequest(server, { path: '/api/leaderboard?level=1' });
+        const lbJson = JSON.parse(lb.body.toString('utf8'));
+        assert.equal(lbJson.memoryFlips[0].nickname, 'Leo');
+        assert.equal(lbJson.memoryFlips[0].score, 8);
+
+        const sent = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/gifts',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            toCode: 'PIKA-1234',
+            fromName: 'Mila',
+            kind: 'pokemon',
+            pokemonId: 133,
+          }),
+        });
+        assert.equal(sent.status, 201);
+        const { giftId } = JSON.parse(sent.body.toString('utf8')) as { giftId: string };
+
+        const inbox = await sendRequest(server, { path: '/api/gifts/PIKA-1234' });
+        assert.equal(inbox.status, 200);
+        assert.equal(JSON.parse(inbox.body.toString('utf8')).gifts.length, 1);
+
+        const claimed = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/gifts/PIKA-1234/claim',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ giftId }),
+        });
+        assert.equal(claimed.status, 200);
+        assert.equal(JSON.parse(claimed.body.toString('utf8')).gift.pokemonId, 133);
+
+        const inboxAfter = await sendRequest(server, { path: '/api/gifts/PIKA-1234' });
+        assert.equal(JSON.parse(inboxAfter.body.toString('utf8')).gifts.length, 0);
+      },
+    );
+  });
+
+  it('returns cheerful fallback stories and drawing compliments when Gemini is unconfigured', async () => {
+    const api = createGeminiApiHandler({ isProduction: true });
+    await withServer(
+      async (req, res) => {
+        await api.handle(req, res);
+      },
+      async (server) => {
+        const story = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/story',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            buddies: [{ id: 25, nameEn: 'Pikachu', nameDe: 'Pikachu', types: ['electric'] }],
+            place: 'forest',
+            step: 1,
+          }),
+        });
+        assert.equal(story.status, 200);
+        const storyJson = JSON.parse(story.body.toString('utf8'));
+        assert.equal(storyJson.isFallback, true);
+        assert.equal(storyJson.choices.length, 2);
+
+        const draw = await sendRequest(server, {
+          method: 'POST',
+          path: '/api/judge-drawing',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: 'AAAABBBB',
+            mimeType: 'image/jpeg',
+            targetPokemon: { id: 25, nameEn: 'Pikachu', nameDe: 'Pikachu' },
+          }),
+        });
+        assert.equal(draw.status, 200);
+        const drawJson = JSON.parse(draw.body.toString('utf8'));
+        assert.equal(drawJson.stars, 5);
+        assert.equal(drawJson.isFallback, true);
+      },
+    );
   });
 });
