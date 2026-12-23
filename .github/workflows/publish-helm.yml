@@ -100,7 +100,14 @@ jobs:
           path: dist-helm/pokebuddy-*.tgz
           retention-days: 30
 
-      - name: Log in to GitHub Container Registry
+      - name: Log in to GitHub Container Registry (Docker credentials for attestation)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to GitHub Container Registry (Helm)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "${GITHUB_TOKEN}" | helm registry login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
