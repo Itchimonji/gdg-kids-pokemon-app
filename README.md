@@ -4,7 +4,7 @@
 [![Publish Helm Chart to GHCR](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml)
 [![Validate Terraform](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml)
 
-A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 39 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 6, TypeScript, PokeAPI, and Gemini 2.5 Flash.
+A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 39 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 8, TypeScript, PokeAPI, and Gemini 2.5 Flash.
 
 ## Features
 
@@ -145,7 +145,7 @@ docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 
 Ready-to-use deployment templates live under [`deployment/`](deployment/README.md):
 
-- **Kubernetes Helm Chart ([`deployment/helm/pokebuddy/`](deployment/helm/pokebuddy/)):** `restricted` Pod Security compliant (`readOnlyRootFilesystem: true`, `uid=1000`), `values.schema.json` input validation, `GET /api/health` startup/readiness/liveness probes, optional TLS Ingress, HPA, PDB, NetworkPolicy, and `api-key` (`existingSecret`) or `vertexai` (GKE Workload Identity) modes. Automatically linted, uploaded as a `.tgz` workflow artifact, and published as an OCI chart by [`.github/workflows/publish-helm.yml`](.github/workflows/publish-helm.yml).
+- **Kubernetes Helm Chart ([`deployment/helm/pokebuddy/`](deployment/helm/pokebuddy/)):** `restricted` Pod Security compliant (`readOnlyRootFilesystem: true`, `uid=1000`), `values.schema.json` input validation, `GET /api/health` startup/readiness/liveness probes, optional TLS Ingress, HPA, PDB, NetworkPolicy, and `api-key` (`existingSecret`) or `vertexai` (GKE Workload Identity) modes. Automatically linted, uploaded as a `.tgz` workflow artifact, and published as a **public** OCI chart (no login required for `helm pull`/`install`) by [`.github/workflows/publish-helm.yml`](.github/workflows/publish-helm.yml).
   ```bash
   # Install published OCI chart from GHCR (or use ./deployment/helm/pokebuddy)
   helm upgrade --install pokebuddy oci://ghcr.io/itchimonji/gdg-kids-pokemon-app/charts/pokebuddy \

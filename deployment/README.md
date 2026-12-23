@@ -36,7 +36,7 @@ helm upgrade --install pokebuddy ./deployment/helm/pokebuddy \
 helm test pokebuddy --namespace pokebuddy
 ```
 
-[`.github/workflows/publish-helm.yml`](../.github/workflows/publish-helm.yml) lints, renders multiple value matrices, uploads `pokebuddy-*.tgz` as a GitHub Actions artifact (30-day retention), pushes the OCI chart to `oci://ghcr.io/itchimonji/gdg-kids-pokemon-app/charts/pokebuddy`, and attaches SLSA provenance on public repositories.
+[`.github/workflows/publish-helm.yml`](../.github/workflows/publish-helm.yml) lints (with `values.schema.json` input validation), renders multiple value matrices, uploads `pokebuddy-*.tgz` as a GitHub Actions artifact (30-day retention), pushes the **public** OCI chart to `oci://ghcr.io/itchimonji/gdg-kids-pokemon-app/charts/pokebuddy` (no login required for `helm pull`/`install`), and attaches SLSA provenance on public repositories.
 
 For GKE Workload Identity with keyless Vertex AI ADC:
 
@@ -64,4 +64,4 @@ terraform plan
 terraform apply
 ```
 
-See [`terraform/cloud-run/README.md`](terraform/cloud-run/README.md) for Secret Manager API key setup and VPN verification steps.
+See [`terraform/cloud-run/README.md`](terraform/cloud-run/README.md) for Secret Manager API key setup and VPN verification steps. [`.github/workflows/validate-terraform.yml`](../.github/workflows/validate-terraform.yml) automatically checks formatting, runs `terraform validate`, and scans the configuration with Trivy IaC.

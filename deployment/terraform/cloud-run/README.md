@@ -4,7 +4,7 @@ Deploys `ghcr.io/itchimonji/gdg-kids-pokemon-app` as a **private Google Cloud Ru
 
 ## Prerequisites
 
-- Terraform `>= 1.6.0`
+- Terraform `>= 1.6.0` (`hashicorp/google ~> 8.12`)
 - Authenticated `gcloud` CLI (`gcloud auth application-default login`)
 - A GCP project with billing enabled
 
@@ -49,3 +49,4 @@ Expected response:
 - **Container Egress:** Browsers make zero third-party requests (bundled fonts + same-origin `/api/assets/*` proxy). The Cloud Run container needs outbound egress to Vertex AI / Gemini API and `raw.githubusercontent.com` (for sprites and `.ogg` cries). If using `vpc_egress = "ALL_TRAFFIC"`, ensure Cloud NAT is attached.
 - **HTTPS for Webcam:** Browsers require HTTPS for `navigator.mediaDevices.getUserMedia`; Cloud Run provides managed TLS automatically.
 - **Remote State:** Uncomment the `backend "gcs"` block in `versions.tf` for team or CI/CD usage.
+- **CI Validation:** [`.github/workflows/validate-terraform.yml`](../../../.github/workflows/validate-terraform.yml) automatically runs `terraform fmt -check`, `terraform validate`, and Trivy IaC config scanning on changes under `deployment/terraform/`.
