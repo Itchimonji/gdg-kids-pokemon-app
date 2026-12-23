@@ -124,7 +124,7 @@ jobs:
       - name: Attest Helm chart provenance
         # GitHub only persists attestations on public repos (for user-owned accounts).
         if: github.event.repository.private == false && steps.push.outputs.digest != ''
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ steps.chart.outputs.oci_repo }}/${{ steps.chart.outputs.chart_name }}
           subject-digest: ${{ steps.push.outputs.digest }}
