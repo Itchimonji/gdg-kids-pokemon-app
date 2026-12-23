@@ -105,8 +105,9 @@ jobs:
         id: push
         run: |
           set -o pipefail
-          helm push dist-helm/pokebuddy-*.tgz "oci://${{ steps.chart.outputs.oci_repo }}" 2>&1 | tee push.log
-          DIGEST=$(awk '/^Digest:/ { print $2 }' push.log | tail -n 1)
+          cd dist-helm
+          helm push pokebuddy-*.tgz "oci://${{ steps.chart.outputs.oci_repo }}" 2>&1 | tee ../push.log
+          DIGEST=$(awk '/^Digest:/ { print $2 }' ../push.log | tail -n 1)
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Attest Helm chart provenance
