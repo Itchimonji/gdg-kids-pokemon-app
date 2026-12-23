@@ -2,7 +2,7 @@
 # NOTE: Requires a GCP Organization (Google Workspace / Cloud Identity).
 project_id = "your-org-gcp-project-id"
 region     = "europe-west3"
-image_tag  = "1.1.1"
+image_tag  = "1.2.0"
 
 access_mode            = "iap"
 allow_deployer_invoker = true
