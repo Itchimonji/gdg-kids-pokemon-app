@@ -124,25 +124,25 @@ Browsers make zero third-party requests (fonts are bundled via `@fontsource/*`, 
 #### Pull and Run the Pre-Built Container
 
 ```bash
-# Pull the pinned v1.1.0 multi-arch release (linux/amd64 for Cloud Run, linux/arm64 for Apple Silicon)
-docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.0
+# Pull the pinned v1.1.1 multi-arch release (linux/amd64 for Cloud Run, linux/arm64 for Apple Silicon)
+docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.1
 
 # Run locally with a Gemini API key
 docker run --rm -p 8080:8080 \
   -e GEMINI_API_KEY="$GEMINI_API_KEY" \
-  ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.0
+  ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.1
 
 # Or pull the rolling latest tag or an immutable commit tag
 docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:latest
 docker pull ghcr.io/itchimonji/gdg-kids-pokemon-app:sha-<commit>
 ```
 
-> Note: The GHCR package is **Public** (no authentication required for `docker pull`). Release notes are available on the [v1.1.0 GitHub Release](https://github.com/Itchimonji/gdg-kids-pokemon-app/releases/tag/v1.1.0).
+> Note: The GHCR package is **Public** (no authentication required for `docker pull`). Release notes are available on the [v1.1.1 GitHub Release](https://github.com/Itchimonji/gdg-kids-pokemon-app/releases/tag/v1.1.1).
 
 - **Triggers:** Pushes to `main`, `v*.*.*` tags, `workflow_dispatch`, and PRs (markdown-only and `deployment/**` pushes are ignored via `paths-ignore`; PRs run tests, build, and Trivy scan without pushing).
 - **Tags:** `latest` (default branch), `main`, `sha-<commit>`, plus semver tags (`<major>.<minor>.<patch>` and `<major>.<minor>`) on `v*.*.*` releases.
 - **Automated updates:** [`.github/dependabot.yml`](.github/dependabot.yml) opens grouped weekly PRs for `npm` (`vite`, `react`, `fonts`), `docker` (keeping the pinned `node:26-alpine` digest fresh), `terraform` (`hashicorp/google`), and `github-actions` (`actions`).
-- **Deployment repos:** Pull by immutable `sha-` tag, release tag (`1.1.0`), or digest (or mirror to GCP Artifact Registry for private Cloud Run).
+- **Deployment repos:** Pull by immutable `sha-` tag, release tag (`1.1.1`), or digest (or mirror to GCP Artifact Registry for private Cloud Run).
 
 ## Deployment (`deployment/`)
 
@@ -152,7 +152,7 @@ Ready-to-use deployment templates live under [`deployment/`](deployment/README.m
   ```bash
   # Install published OCI chart from GHCR (or use ./deployment/helm/pokebuddy)
   helm upgrade --install pokebuddy oci://ghcr.io/itchimonji/gdg-kids-pokemon-app/charts/pokebuddy \
-    --version 0.2.0 \
+    --version 0.2.1 \
     --namespace pokebuddy --create-namespace \
     --set gemini.authMode=api-key \
     --set gemini.apiKey.existingSecret=pokebuddy-gemini

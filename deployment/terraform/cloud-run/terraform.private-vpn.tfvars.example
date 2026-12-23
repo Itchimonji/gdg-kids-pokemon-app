@@ -1,7 +1,7 @@
 # Private VPN-Only Environment (No public endpoint)
 project_id = "your-private-gcp-project-id"
 region     = "europe-west3"
-image_tag  = "1.1.0"
+image_tag  = "1.1.1"
 
 access_mode            = "private-vpn"
 allow_deployer_invoker = false

@@ -1,6 +1,6 @@
 # PokéBuddy — Cloud Run (Terraform)
 
-Deploys the public multi-arch image `ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.0` to **Google Cloud Run v2** with **mandatory authentication** (`invoker_iam_disabled = false`; `allUsers` and `allAuthenticatedUsers` are blocked by Terraform validation).
+Deploys the public multi-arch image `ghcr.io/itchimonji/gdg-kids-pokemon-app:1.1.1` to **Google Cloud Run v2** with **mandatory authentication** (`invoker_iam_disabled = false`; `allUsers` and `allAuthenticatedUsers` are blocked by Terraform validation).
 
 Supports three `access_mode` profiles so anyone can deploy securely — from a **personal `@gmail.com` GCP account with no VPN** to a locked-down private VPN environment.
 
