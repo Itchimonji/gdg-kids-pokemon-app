@@ -1,0 +1,16 @@
+# GCP Organization Account (No VPN required, direct browser Google Sign-In via built-in IAP)
+# NOTE: Requires a GCP Organization (Google Workspace / Cloud Identity).
+project_id = "your-org-gcp-project-id"
+region     = "europe-west3"
+image_tag  = "1.0.0"
+
+access_mode            = "iap"
+allow_deployer_invoker = true
+
+invoker_members = [
+  # "user:colleague@example.com",
+  # "group:family@example.com",
+]
+
+gemini_auth_mode = "vertexai"
+vertex_location  = "europe-west3"

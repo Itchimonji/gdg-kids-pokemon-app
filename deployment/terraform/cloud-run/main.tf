@@ -1,9 +1,24 @@
+data "google_client_openid_userinfo" "me" {
+  count = var.allow_deployer_invoker ? 1 : 0
+}
+
+data "google_project" "current" {
+  count      = var.access_mode == "iap" ? 1 : 0
+  project_id = var.project_id
+}
+
 locals {
   use_ghcr_remote = var.container_image == "" && var.create_artifact_registry_remote
 
   effective_image = var.container_image != "" ? var.container_image : (
     "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_registry_repository_id}/${var.ghcr_repository}:${var.image_tag}"
   )
+
+  effective_ingress = var.ingress_override != "" ? var.ingress_override : (
+    var.access_mode == "private-vpn" ? "INGRESS_TRAFFIC_INTERNAL_ONLY" : "INGRESS_TRAFFIC_ALL"
+  )
+
+  iap_enabled = var.access_mode == "iap"
 
   base_apis = [
     "run.googleapis.com",
@@ -16,13 +31,21 @@ locals {
     var.gemini_auth_mode == "api-key" ? ["secretmanager.googleapis.com"] : []
   )
 
-  required_apis = var.enable_apis ? toset(concat(local.base_apis, local.mode_apis)) : toset([])
+  iap_apis = local.iap_enabled ? ["iap.googleapis.com"] : []
+
+  required_apis = var.enable_apis ? toset(concat(local.base_apis, local.mode_apis, local.iap_apis)) : toset([])
 
   api_key_secret_name = var.gemini_auth_mode == "api-key" ? (
     var.create_gemini_api_key_secret ? google_secret_manager_secret.gemini_api_key[0].secret_id : var.gemini_api_key_secret_id
   ) : ""
 
   use_direct_vpc = var.vpc_network != "" && var.vpc_subnetwork != ""
+
+  deployer_member = var.allow_deployer_invoker ? (
+    endswith(data.google_client_openid_userinfo.me[0].email, ".gserviceaccount.com")
+    ? "serviceAccount:${data.google_client_openid_userinfo.me[0].email}"
+    : "user:${data.google_client_openid_userinfo.me[0].email}"
+  ) : null
 }
 
 resource "google_project_service" "apis" {
@@ -102,11 +125,13 @@ resource "google_secret_manager_secret_iam_member" "gemini_api_key_accessor" {
 }
 
 resource "google_cloud_run_v2_service" "pokebuddy" {
-  name                = var.service_name
-  project             = var.project_id
-  location            = var.region
-  ingress             = var.ingress
-  deletion_protection = var.deletion_protection
+  name                 = var.service_name
+  project              = var.project_id
+  location             = var.region
+  ingress              = local.effective_ingress
+  iap_enabled          = local.iap_enabled
+  invoker_iam_disabled = false
+  deletion_protection  = var.deletion_protection
 
   template {
     service_account                  = google_service_account.runtime.email
@@ -228,11 +253,51 @@ resource "google_cloud_run_v2_service" "pokebuddy" {
   ]
 }
 
+# --- Access mode: personal / private-vpn (Cloud Run IAM auth) ---
+
+resource "google_cloud_run_v2_service_iam_member" "deployer_invoker" {
+  count    = var.access_mode != "iap" && var.allow_deployer_invoker ? 1 : 0
+  project  = google_cloud_run_v2_service.pokebuddy.project
+  location = google_cloud_run_v2_service.pokebuddy.location
+  name     = google_cloud_run_v2_service.pokebuddy.name
+  role     = "roles/run.invoker"
+  member   = local.deployer_member
+}
+
 resource "google_cloud_run_v2_service_iam_member" "invokers" {
-  for_each = toset(var.invoker_members)
+  for_each = var.access_mode != "iap" ? toset(var.invoker_members) : toset([])
   project  = google_cloud_run_v2_service.pokebuddy.project
   location = google_cloud_run_v2_service.pokebuddy.location
   name     = google_cloud_run_v2_service.pokebuddy.name
   role     = "roles/run.invoker"
   member   = each.value
+}
+
+# --- Access mode: iap (Cloud Run built-in Identity-Aware Proxy, requires GCP Organization) ---
+
+resource "google_cloud_run_v2_service_iam_member" "iap_service_agent" {
+  count    = local.iap_enabled ? 1 : 0
+  project  = google_cloud_run_v2_service.pokebuddy.project
+  location = google_cloud_run_v2_service.pokebuddy.location
+  name     = google_cloud_run_v2_service.pokebuddy.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:service-${data.google_project.current[0].number}@gcp-sa-iap.iam.gserviceaccount.com"
+}
+
+resource "google_iap_web_cloud_run_service_iam_member" "deployer_iap_accessor" {
+  count                  = local.iap_enabled && var.allow_deployer_invoker ? 1 : 0
+  project                = google_cloud_run_v2_service.pokebuddy.project
+  location               = google_cloud_run_v2_service.pokebuddy.location
+  cloud_run_service_name = google_cloud_run_v2_service.pokebuddy.name
+  role                   = "roles/iap.httpsResourceAccessor"
+  member                 = local.deployer_member
+}
+
+resource "google_iap_web_cloud_run_service_iam_member" "iap_accessors" {
+  for_each               = local.iap_enabled ? toset(var.invoker_members) : toset([])
+  project                = google_cloud_run_v2_service.pokebuddy.project
+  location               = google_cloud_run_v2_service.pokebuddy.location
+  cloud_run_service_name = google_cloud_run_v2_service.pokebuddy.name
+  role                   = "roles/iap.httpsResourceAccessor"
+  member                 = each.value
 }

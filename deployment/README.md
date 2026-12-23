@@ -50,18 +50,27 @@ helm upgrade --install pokebuddy ./deployment/helm/pokebuddy \
 
 Optional features in `values.yaml`: TLS `ingress`, `autoscaling` (HPA), `podDisruptionBudget`, and `networkPolicy`.
 
-## Option 2: Private Google Cloud Run (`deployment/terraform/cloud-run`)
+## Option 2: Authenticated Google Cloud Run (`deployment/terraform/cloud-run`)
 
-Best for serverless, scale-to-zero private deployments on GCP behind a VPN (`INGRESS_TRAFFIC_INTERNAL_ONLY`). Creates an Artifact Registry Remote Repository proxying `https://ghcr.io` automatically because Cloud Run cannot pull directly from `ghcr.io`.
+Best for serverless, scale-to-zero deployments on GCP — **never unauthenticated** (`allUsers` is blocked by Terraform validation). Supports three `access_mode` profiles:
+
+- **`personal` *(default)*:** Works on personal `@gmail.com` GCP accounts with **no VPN** at `$0` extra cost. Automatically grants your Google account `roles/run.invoker`; connect via `gcloud run services proxy` at `http://127.0.0.1:8080` (webcam works on localhost).
+- **`iap`:** Direct browser HTTPS Google Sign-In via Cloud Run built-in Identity-Aware Proxy (requires a GCP Organization).
+- **`private-vpn`:** No public endpoint (`INGRESS_TRAFFIC_INTERNAL_ONLY`), reachable only over a private VPC / VPN.
 
 ```bash
 cd deployment/terraform/cloud-run
-cp terraform.tfvars.example terraform.tfvars
-# Edit project_id, region, and invoker_members
+cp terraform.tfvars.example terraform.tfvars   # or .iap.tfvars.example / .private-vpn.tfvars.example
+# Set project_id (and optional invoker_members)
 
 terraform init
 terraform plan
 terraform apply
+
+# Personal mode: open locally authenticated with your personal Google account
+$(terraform output -raw proxy_command)
 ```
 
-See [`terraform/cloud-run/README.md`](terraform/cloud-run/README.md) for Secret Manager API key setup and VPN verification steps. [`.github/workflows/validate-terraform.yml`](../.github/workflows/validate-terraform.yml) automatically checks formatting, runs `terraform validate`, and scans the configuration with Trivy IaC.
+> **Note:** Visiting `https://<service>.a.run.app/` directly in a browser in `personal` mode returns **`Error: Forbidden` (`403`)** by design—plain browsers do not attach a GCP IAM Identity Token, confirming unauthenticated callers are blocked. Open `http://127.0.0.1:8080` through `$(terraform output -raw proxy_command)` instead, or use `access_mode = "iap"` on a GCP Organization account for direct browser Google Sign-In.
+
+Creates an Artifact Registry Remote Repository proxying `https://ghcr.io` automatically because Cloud Run cannot pull directly from `ghcr.io`. See [`terraform/cloud-run/README.md`](terraform/cloud-run/README.md) for Secret Manager API key setup and IAP/VPN notes. [`.github/workflows/validate-terraform.yml`](../.github/workflows/validate-terraform.yml) automatically checks formatting, runs `terraform validate`, and scans the configuration with Trivy IaC.

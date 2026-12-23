@@ -51,6 +51,58 @@ variable "enable_apis" {
   default     = true
 }
 
+variable "access_mode" {
+  description = <<-EOT
+    Authentication and network access mode (all modes forbid unauthenticated traffic):
+    - personal:    No VPN needed; works on personal @gmail.com GCP accounts at $0 extra cost.
+                   Uses INGRESS_TRAFFIC_ALL with strict IAM auth, accessed via `gcloud run services proxy`.
+    - iap:         No VPN needed; direct browser HTTPS Google Sign-In via Cloud Run built-in IAP.
+                   Requires a GCP Organization (Google Workspace / Cloud Identity).
+    - private-vpn: No public endpoint (INGRESS_TRAFFIC_INTERNAL_ONLY); reachable only via VPC / VPN.
+  EOT
+  type        = string
+  default     = "personal"
+
+  validation {
+    condition     = contains(["personal", "iap", "private-vpn"], var.access_mode)
+    error_message = "access_mode must be one of: personal, iap, private-vpn."
+  }
+}
+
+variable "allow_deployer_invoker" {
+  description = "Automatically grant the currently authenticated Terraform/gcloud user access (roles/run.invoker or roles/iap.httpsResourceAccessor)."
+  type        = bool
+  default     = true
+}
+
+variable "ingress_override" {
+  description = "Optional Cloud Run ingress override (e.g., INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER in private-vpn mode). Leave empty to derive from access_mode."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.ingress_override == "" || contains([
+      "INGRESS_TRAFFIC_INTERNAL_ONLY",
+      "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER",
+      "INGRESS_TRAFFIC_ALL",
+    ], var.ingress_override)
+    error_message = "ingress_override must be empty or one of: INGRESS_TRAFFIC_INTERNAL_ONLY, INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER, INGRESS_TRAFFIC_ALL."
+  }
+}
+
+variable "invoker_members" {
+  description = "Additional IAM members allowed to access the app (roles/run.invoker in personal/private-vpn modes, roles/iap.httpsResourceAccessor in iap mode). Unauthenticated access (allUsers / allAuthenticatedUsers) is forbidden."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for m in var.invoker_members : can(regex("^(user|group|serviceAccount|domain):[^\\s]+$", m))
+    ])
+    error_message = "Each invoker_members entry must use a valid IAM principal prefix (user:, group:, serviceAccount:, or domain:) with no whitespace; allUsers and allAuthenticatedUsers are forbidden."
+  }
+}
+
 variable "gemini_auth_mode" {
   description = "Server-side Gemini authentication mode: vertexai (keyless ADC, recommended), api-key (Secret Manager), or none (Demo Scan only)."
   type        = string
@@ -84,23 +136,6 @@ variable "create_gemini_api_key_secret" {
   description = "Create the Secret Manager secret container when gemini_auth_mode is api-key (secret value is added out-of-band, never stored in Terraform state)."
   type        = bool
   default     = true
-}
-
-variable "ingress" {
-  description = "Cloud Run ingress setting. Defaults to INGRESS_TRAFFIC_INTERNAL_ONLY for private VPN access."
-  type        = string
-  default     = "INGRESS_TRAFFIC_INTERNAL_ONLY"
-
-  validation {
-    condition     = contains(["INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER", "INGRESS_TRAFFIC_ALL"], var.ingress)
-    error_message = "ingress must be INGRESS_TRAFFIC_INTERNAL_ONLY, INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER, or INGRESS_TRAFFIC_ALL."
-  }
-}
-
-variable "invoker_members" {
-  description = "IAM members granted roles/run.invoker on the Cloud Run service (e.g., group:family@example.com or user:you@example.com)."
-  type        = list(string)
-  default     = []
 }
 
 variable "vpc_network" {

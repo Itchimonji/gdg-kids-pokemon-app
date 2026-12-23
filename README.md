@@ -4,7 +4,7 @@
 [![Publish Helm Chart to GHCR](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/publish-helm.yml)
 [![Validate Terraform](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml/badge.svg)](https://github.com/Itchimonji/gdg-kids-pokemon-app/actions/workflows/validate-terraform.yml)
 
-A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 39 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 8, TypeScript, PokeAPI, and Gemini 2.5 Flash.
+A kid-friendly, bilingual (English / German) Pokémon web app built iteratively across 40 real prompts with a 7-year-old using Google Antigravity, React 19, Vite 8, TypeScript, PokeAPI, and Gemini 2.5 Flash.
 
 ## Features
 
@@ -60,9 +60,9 @@ npm run fetch-pokemon  # Refresh src/data/pokemon.json from PokeAPI GraphQL v1be
 npx tsc --noEmit -p tsconfig.app.json && npx tsc --noEmit -p tsconfig.node.json && npx tsc --noEmit -p tsconfig.server.json && npx tsc --noEmit -p tsconfig.test.json
 ```
 
-## Production Container & Private Cloud Run Contract
+## Production Container & Cloud Run Contract
 
-This repo ships a standalone Node HTTP server (`server/prod.ts`) and pinned multi-stage `Dockerfile` for running inside a private GCP Cloud Run service (VPN-only, no public endpoint). Deployment/IaC lives in a separate repository.
+This repo ships a standalone Node HTTP server (`server/prod.ts`) and pinned multi-stage `Dockerfile` for authenticated Google Cloud Run (`personal`, `iap`, or `private-vpn`) and Kubernetes, with ready-to-use deployment templates in [`deployment/`](deployment/README.md).
 
 ```bash
 # Build production image (excludes .env via .dockerignore; pinned node:26-alpine digest)
@@ -154,12 +154,14 @@ Ready-to-use deployment templates live under [`deployment/`](deployment/README.m
     --set gemini.authMode=api-key \
     --set gemini.apiKey.existingSecret=pokebuddy-gemini
   ```
-- **Private Google Cloud Run Terraform ([`deployment/terraform/cloud-run/`](deployment/terraform/cloud-run/)):** Deploys Cloud Run v2 with `INGRESS_TRAFFIC_INTERNAL_ONLY`, a dedicated least-privilege service account, keyless Vertex AI ADC (or Secret Manager secret container without storing values in state), optional Direct VPC Egress, and an Artifact Registry Remote Repository proxying `https://ghcr.io`. Automatically formatted, validated, and scanned with Trivy IaC by [`.github/workflows/validate-terraform.yml`](.github/workflows/validate-terraform.yml).
+- **Authenticated Google Cloud Run Terraform ([`deployment/terraform/cloud-run/`](deployment/terraform/cloud-run/)):** Deploys Cloud Run v2 with mandatory auth (`allUsers` forbidden) and three `access_mode` profiles: `personal` (default, no VPN — personal Google account via `gcloud run services proxy`), `iap` (built-in Google Sign-In for GCP Organizations), and `private-vpn` (`INGRESS_TRAFFIC_INTERNAL_ONLY`). Includes a dedicated least-privilege service account, keyless Vertex AI ADC (or Secret Manager secret container without storing values in state), optional Direct VPC Egress, and an Artifact Registry Remote Repository proxying `https://ghcr.io`. Automatically formatted, validated, and scanned with Trivy IaC by [`.github/workflows/validate-terraform.yml`](.github/workflows/validate-terraform.yml).
   ```bash
   cd deployment/terraform/cloud-run
-  cp terraform.tfvars.example terraform.tfvars
+  cp terraform.tfvars.example terraform.tfvars   # personal mode (no VPN)
   terraform init && terraform plan && terraform apply
+  $(terraform output -raw proxy_command)         # open at http://127.0.0.1:8080
   ```
+  > Opening the raw `*.a.run.app` URL directly in a browser in `personal` mode returns `Error: Forbidden` (`403`) by design—use `http://127.0.0.1:8080` via `proxy_command` (or `access_mode = "iap"` in a GCP Organization).
 
 ## Project Structure
 
@@ -171,7 +173,7 @@ Ready-to-use deployment templates live under [`deployment/`](deployment/README.m
 - `server/geminiMiddleware.ts`: Thin Vite plugin wrapper reusing `server/assetProxy.ts` and `server/geminiHandler.ts` in local dev.
 - `Dockerfile` / `.dockerignore`: Pinned multi-stage `node:26-alpine` container build running as non-root `node`.
 - `deployment/helm/pokebuddy/`: Kubernetes Helm chart (`restricted` PSA, probes, optional Ingress/HPA/PDB/NetworkPolicy).
-- `deployment/terraform/cloud-run/`: Private Cloud Run v2 Terraform configuration with Artifact Registry GHCR remote repo.
+- `deployment/terraform/cloud-run/`: Authenticated Cloud Run v2 Terraform (`personal`, `iap`, `private-vpn` modes) with Artifact Registry GHCR remote repo.
 - `scripts/fetch-pokemon.mjs`: Fetches `1,025` base species, `184` alternate forms, and `457` evolution chains into `src/data/pokemon.json`.
 - `src/hooks/usePokemonStore.ts`: `localStorage` store with synchronous `useRef` mirror and staggered evolution scheduler.
 - `src/utils/sound.ts`: Pure Web Audio SFX, 16-bar Pokémon-style Christmas chiptune loop, ranked EN/DE Web Speech TTS, and same-origin PokeAPI `.ogg` cry player with synth fallback.

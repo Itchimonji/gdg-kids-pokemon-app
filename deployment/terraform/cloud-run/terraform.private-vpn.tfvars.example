@@ -1,0 +1,23 @@
+# Private VPN-Only Environment (No public endpoint)
+project_id = "your-private-gcp-project-id"
+region     = "europe-west3"
+image_tag  = "1.0.0"
+
+access_mode            = "private-vpn"
+allow_deployer_invoker = false
+
+invoker_members = [
+  # "user:you@example.com",
+  # "group:team@example.com",
+]
+
+# Optional: switch ingress to INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER if fronting with an Internal ALB
+# ingress_override = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+
+gemini_auth_mode = "vertexai"
+vertex_location  = "europe-west3"
+
+# Optional: attach Direct VPC Egress (with ALL_TRAFFIC, ensure Cloud NAT is configured for outbound HTTPS)
+# vpc_network    = "projects/your-private-gcp-project-id/global/networks/your-vpc"
+# vpc_subnetwork = "projects/your-private-gcp-project-id/regions/europe-west3/subnetworks/your-subnet"
+# vpc_egress     = "PRIVATE_RANGES_ONLY"

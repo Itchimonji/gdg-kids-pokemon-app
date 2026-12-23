@@ -48,6 +48,7 @@ jobs:
         with:
           scan-type: config
           scan-ref: deployment/terraform/cloud-run
+          tf-vars: deployment/terraform/cloud-run/terraform.tfvars.example
           format: sarif
           output: trivy-tf.sarif
           severity: CRITICAL,HIGH
@@ -60,11 +61,32 @@ jobs:
           sarif_file: trivy-tf.sarif
           category: trivy-terraform
 
-      - name: Fail build on CRITICAL Terraform misconfigurations
+      - name: Fail on CRITICAL misconfigurations (personal profile)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: deployment/terraform/cloud-run
+          tf-vars: deployment/terraform/cloud-run/terraform.tfvars.example
+          format: table
+          severity: CRITICAL
+          exit-code: '1'
+
+      - name: Fail on CRITICAL misconfigurations (iap profile)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: deployment/terraform/cloud-run
+          tf-vars: deployment/terraform/cloud-run/terraform.iap.tfvars.example
+          format: table
+          severity: CRITICAL
+          exit-code: '1'
+
+      - name: Fail on CRITICAL misconfigurations (private-vpn profile)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: deployment/terraform/cloud-run
+          tf-vars: deployment/terraform/cloud-run/terraform.private-vpn.tfvars.example
           format: table
           severity: CRITICAL
           exit-code: '1'
